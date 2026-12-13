@@ -261,6 +261,15 @@ int main(int argc, char** argv) {
             std::printf("  koda: po ucichnięciu bębnów fortepian dograł %d nut (do %.1f miary), reszta zespołu %d nut, stan %d\n", leadAfter, lastLead, othersAfter, st4);
             check(leadAfter >= 2 && lastLead < 14.0 && othersAfter == 0 && st4 == 4, "brak kody tematu albo zespół gra dalej");
         }
+        // PADY: długie akordy na kanale 1, bez stabów
+        {
+            std::unique_ptr<SekcjaJazzProcessor> qp; FakeHead hp; mk(qp, hp);
+            qp->apvts.getParameter(skj::id::akordy)->setValueNotifyingHost(1.f);
+            std::vector<Ev> ep; runLive(*qp, 12, true, ep, nullptr, nullptr);
+            int c1 = 0; for (auto& e : ep) if (e.key / 128 == 1 && e.t > long(4 * 0.6 * sr)) ++c1;
+            std::printf("  pady: %d nut na kanale 1 w 11 taktach (%.1f na takt)\n", c1, c1 / 11.0);
+            check(c1 > 11 && c1 <= 11 * 9, "pady: za mało albo za dużo ataków");
+        }
         // WBUDOWANE TEMATY (Chopin, domena publiczna): akordy poprawne, fortepian gra melodię
         for (int bi = 0; bi < skj::kNumBuiltinThemes; ++bi) {
             int bars = 0; const bool ok = SekcjaJazzProcessor::validateProgression(juce::String(juce::CharPointer_UTF8(skj::kBuiltinThemes[bi].prog)), &bars);

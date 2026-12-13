@@ -56,6 +56,7 @@ namespace id {
     inline constexpr const char* wirtuozeria = "wirtuozeria";
     inline constexpr const char* bpmProjektu = "bpmProjektu";
     inline constexpr const char* tematGraj = "tematGraj";
+    inline constexpr const char* akordy = "akordy";
     inline constexpr const char* cytaty = "cytaty";
     inline constexpr const char* tempoTryb = "tempoTryb";
     inline constexpr const char* latencja = "latencja";
@@ -134,6 +135,7 @@ private:
 public:
     skj::ThemeStore theme; int builtinTheme = -1; juce::String useBuiltinTheme(int i); std::atomic<int> uiProgBars{0}, uiThemeState{0}, uiThemeBar{0}, uiThemeQuotes{0}, uiThemeNotes{0};   // 0 brak, 1 gram temat, 2 cytat, 3 improwizacja wokół
 private:
+    jazz::Voicing padPrev{}; bool padHasPrev = false; double padHoldUntil = -1e9; void padBar(int bar);
     bool themeLiteral = false; double codaEnd = -1; void startCoda(double now);
     int songStartBar = 0; double quoteUntil = -1e9, lastCuePpq = -1e9; void planTheme(int bar);
     jazz::EventBuffer<256> cueBuf; void cueSax(double at, float energy, double bpm, bool force = false); double curBpm = 100;

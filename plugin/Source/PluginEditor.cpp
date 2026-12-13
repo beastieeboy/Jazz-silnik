@@ -50,8 +50,8 @@ void SkjLook::drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int,
 }
 
 // ---------------- Edytor ----------------
-static const char* kMembersRaw[5] = {"PIANISTA (RHODES)", "BAS", "SAKSOFON", "FORTEPIAN", "GITARA"};
-static const char* kMemberSubRaw[5] = {"Rhodes · staccato akordy · kanał 1", "walking · razem ze stopą · kanał 2", "kanał 3", "melodie, biegniki, tryle · kanał 4", "kanał 5"};
+static const char* kMembersRaw[5] = {"AKORDY: RHODES / PADY", "BAS", "SAKSOFON", "FORTEPIAN", "GITARA"};
+static const char* kMemberSubRaw[5] = {"staccato albo długie pady · kanał 1", "walking · razem ze stopą · kanał 2", "kanał 3", "melodie, biegniki, tryle · kanał 4", "kanał 5"};
 static juce::Colour memberColour(int i) { const juce::Colour c[5] = {T::teal, T::violet, T::amber, T::blue, T::pink}; return c[i]; }
 
 void SekcjaJazzEditor::setupKnob(Knob& k, const char* pid, const juce::String& label, juce::Colour c) {
@@ -136,12 +136,13 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
 
     addCombo(cProwadzi, lProwadzi, id::prowadzi, "PROWADZI", aProwadzi);
     addCombo(cFeel, lFeel, id::feel, "FEEL", aFeel);
+    addCombo(cAkordy, lAkordy, id::akordy, juce::String(juce::CharPointer_UTF8("AKORDY (kanał 1)")), aAkordy);
     addCombo(cTempo, lTempo, id::tempoTryb, "TEMPO (double / half time)", aTempo2);
     addCombo(cIface, lIface, id::interfejs, "INTERFEJS (tabela RTL)", aIface);
     for (auto* b : {&tBpm, &tLat}) { b->setColour(juce::ToggleButton::tickColourId, T::amber); addAndMakeVisible(*b); }
     aBpm = std::make_unique<BA>(proc.apvts, id::bpmProjektu, tBpm); aLat = std::make_unique<BA>(proc.apvts, id::latencja, tLat);
     lLat.setFont(juce::FontOptions(12.f)); lLat.setColour(juce::Label::textColourId, T::text); addAndMakeVisible(lLat);
-    tSaks.setButtonText("Fortepian (melodie)");
+    tSaks.setButtonText("Fortepian (melodie)"); tComp.setButtonText("Akordy (Rhodes / pady)");
     // od 0.9: bez gitary i saksu (zostają w stanie projektu, ale nie w oknie)
     for (juce::Component* c : std::initializer_list<juce::Component*>{&tOdp, &tGit, &cRola, &lRola, &cProwadzi, &lProwadzi, &gestGit.s, &gestGit.l, &ksOpen.s, &ksOpen.l, &ksMute.s, &ksMute.l, &ksSlideIn.s, &ksSlideIn.l, &ksDown.s, &ksDown.l, &ksUp.s, &ksUp.l, &gNajnizsza.s, &gNajnizsza.l, &gRejestr.s, &gRejestr.l})
         c->setVisible(false);
@@ -257,7 +258,7 @@ void SekcjaJazzEditor::paint(juce::Graphics& g) {
         g.setColour(pl ? T::text : T::dim); g.setFont(juce::FontOptions(13.f)); g.drawText(st, r.withTrimmedRight(4), juce::Justification::centredRight);
     }
     // zespół: bębny -> pianista -> reszta
-    panelAt(rBand, juce::String(juce::CharPointer_UTF8("PRZEPŁYW:  BĘBNY  →  PIANISTA (Rhodes)  →  BAS (stopa)  ·  FORTEPIAN (melodie, czeka na bębny)")), T::dim);
+    panelAt(rBand, juce::String(juce::CharPointer_UTF8("PRZEPŁYW:  BĘBNY  →  AKORDY (Rhodes / pady)  →  BAS (stopa)  ·  FORTEPIAN (melodie, czeka na bębny)")), T::dim);
     {
         auto r = rBand.reduced(14, 0).withTrimmedTop(30).withTrimmedBottom(52);
         int cw = (r.getWidth() - 4 * 10) / 4;
@@ -330,7 +331,8 @@ void SekcjaJazzEditor::resized() {
         for (auto* kn : ks) { auto c = row.removeFromLeft(kw); kn->l.setBounds(c.removeFromTop(16)); kn->s.setBounds(c); }
         k.removeFromTop(6);
         auto r2 = k.removeFromTop(44); int w4 = (r2.getWidth() - 24) / 4;
-        auto c0 = r2.removeFromLeft(w4 * 2); lFeel.setBounds(c0.removeFromTop(16)); cFeel.setBounds(c0.removeFromTop(26)); r2.removeFromLeft(8);
+        auto c0 = r2.removeFromLeft(w4); lFeel.setBounds(c0.removeFromTop(16)); cFeel.setBounds(c0.removeFromTop(26)); r2.removeFromLeft(8);
+        auto ca = r2.removeFromLeft(w4); lAkordy.setBounds(ca.removeFromTop(16)); cAkordy.setBounds(ca.removeFromTop(26)); r2.removeFromLeft(8);
         auto c1 = r2.removeFromLeft(w4); lBas.setBounds(c1.removeFromTop(16)); cBas.setBounds(c1.removeFromTop(26)); r2.removeFromLeft(8);
         bSection.setBounds(r2.withTrimmedTop(16).withHeight(26));
         k.removeFromTop(8);
