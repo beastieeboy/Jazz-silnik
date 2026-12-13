@@ -79,6 +79,8 @@ public:
     bool fillAtEnd(int bar) const { auto s = find(bar); return s && (s->lastBeatSnareTom >= 4 || (s->tomHits >= 2 && s->lastBeatSnareTom >= 2)); }
     bool drumsSilent(int bar) const { auto s = find(bar); return !s || (s->hits + s->ghosts) == 0; }
     bool quietSection(int bar) const { auto s = find(bar); return s && s->crossStick > s->snareHits; }
+    bool rideFeel(int bar) const { auto s = find(bar); return s && s->rideHits > s->hatHits && s->rideHits >= 3; }
+    int hits(int bar) const { auto s = find(bar); return s ? s->hits : 0; }
     uint16_t kickMask(int bar) const { auto s = find(bar); return s ? s->kickMask : uint16_t(0x0101); }
 
 private:

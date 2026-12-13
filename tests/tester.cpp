@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
             std::sort(drum.begin(), drum.end(), [](const DrumHit& a, const DrumHit& b) { return a.ppq < b.ppq; });
             size_t di = 0;
             for (int bar = 0; bar < BARS; ++bar) {
-                double planAt = bar * 4.0 - 3.0;   // 2. miara taktu bar-1
+                double planAt = bar * 4.0 - 1.0;   // 4. miara taktu bar-1 (jak we wtyczce od 0.5.0)
                 while (di < drum.size() && drum[di].ppq < planAt) { band.drumNoteOn(drum[di].ppq, drum[di].note, drum[di].vel); ++di; }
                 buf.clear(); band.planBar(bar, s.bpm, buf);
                 for (int i = 0; i < buf.n; ++i) all.push_back(buf.e[i]);

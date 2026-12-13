@@ -133,7 +133,14 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     progStatus.setFont(juce::FontOptions(12.f)); progStatus.setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(progStatus);
     { int bars = 0; SekcjaJazzProcessor::validateProgression(proc.getProgressionText(), &bars); progStatus.setText(juce::String(bars) + juce::String(juce::CharPointer_UTF8(" taktów w pętli")), juce::dontSendNotification); }
 
-    setSize(900, 880);
+    addCombo(cForma, lForma, id::forma, juce::String(juce::CharPointer_UTF8("FORMA (standardy z Real Booka)")), aForma);
+    sReak.setSliderStyle(juce::Slider::LinearHorizontal); sReak.setTextBoxStyle(juce::Slider::TextBoxRight, false, 52, 22);
+    sReak.setColour(juce::Slider::trackColourId, T::teal); addAndMakeVisible(sReak); aReak = std::make_unique<SA>(proc.apvts, id::reakcja, sReak); sReak.updateText();
+    lReak.setText(juce::String(juce::CharPointer_UTF8("REAKCJA NA BĘBNY")), juce::dontSendNotification); lReak.setFont(juce::FontOptions(12.f, juce::Font::bold)); lReak.setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(lReak);
+    tLos.setColour(juce::ToggleButton::tickColourId, T::amber); addAndMakeVisible(tLos); aLos = std::make_unique<BA>(proc.apvts, id::losowyStart, tLos);
+    lStan.setFont(juce::FontOptions(13.f, juce::Font::bold)); lStan.setColour(juce::Label::textColourId, T::amber); addAndMakeVisible(lStan);
+
+    setSize(900, 960);
     startTimerHz(30);
 }
 SekcjaJazzEditor::~SekcjaJazzEditor() { setLookAndFeel(nullptr); }
@@ -158,6 +165,15 @@ void SekcjaJazzEditor::timerCallback() {
                 pr->setValueNotifyingHost(pr->convertTo0to1(float(ln)));
             if (auto* u = proc.apvts.getParameter(id::uczNute)) u->setValueNotifyingHost(0.f);
         }
+    }
+    {   // stan utworu: forma, chorus, sekcja, kto prowadzi, reakcje
+        static const char* modes[] = {"temat", "solo saksu", "chorus fortepianu i gitary", "wymiana"};
+        const int f = proc.uiForm.load();
+        juce::String t = f >= 0 ? juce::String(juce::CharPointer_UTF8(skj::kForms[f].name)) : juce::String("progresja z pola");
+        if (proc.uiPlaying.load() > 0) t << juce::String(juce::CharPointer_UTF8("  ·  chorus ")) << proc.uiChorus.load() << juce::String(juce::CharPointer_UTF8("  ·  sekcja ")) << juce::String::charToString(proc.uiSection.load())
+                                         << juce::String(juce::CharPointer_UTF8("  ·  ")) << modes[std::clamp(proc.uiChorusMode.load(), 0, 3)];
+        t << juce::String(juce::CharPointer_UTF8("  ·  reakcje ")) << proc.uiStabs.load() << juce::String(juce::CharPointer_UTF8("  ·  przejścia ")) << proc.uiFills.load();
+        lStan.setText(t, juce::dontSendNotification);
     }
     { const int ln = proc.uiLastNote.load();
       lWejscie.setText(juce::String(juce::CharPointer_UTF8("wejście: MIDI ")) + juce::String(proc.uiMidiHits.load()) + "  ·  audio " + juce::String(proc.uiAudioHits.load())
@@ -206,7 +222,7 @@ void SekcjaJazzEditor::paint(juce::Graphics& g) {
         }
         g.setColour(T::teal.withAlpha(0.5f)); g.drawArrow(juce::Line<float>(float(c0.getRight() + 1), float(c0.getCentreY()), float(c0.getRight() + 9), float(c0.getCentreY())), 1.5f, 6.f, 6.f);
     }
-    panelAt(rProg, juce::String(juce::CharPointer_UTF8("HARMONIA  ·  '|' dzieli takty, dwa akordy w takcie = po pół  ·  pętla")), T::amber);
+    panelAt(rProg, juce::String(juce::CharPointer_UTF8("HARMONIA I FORMA  ·  '|' dzieli takty, dwa akordy w takcie = po pół  ·  pętla")), T::amber);
     panelAt(rKnobs, juce::String(juce::CharPointer_UTF8("ZESPÓŁ")), T::teal);
     panelAt(rKontakt, juce::String(juce::CharPointer_UTF8("GITARA Z KONTAKTA  ·  SESSION GUITARIST ELECTRIC NEON (MELODY)")), T::pink);
     {
@@ -227,14 +243,20 @@ void SekcjaJazzEditor::resized() {
         juce::ToggleButton* tg[] = {&tComp, &tBas, &tSaks, &tOdp, &tGit};
         for (auto* b : tg) { b->setBounds(t.removeFromLeft(cw)); t.removeFromLeft(10); }
     }
-    rProg = r.removeFromTop(78); r.removeFromTop(10);
+    rProg = r.removeFromTop(158); r.removeFromTop(10);
     {
         auto p = rProg.reduced(14, 0).withTrimmedTop(26).withTrimmedBottom(8);
         auto top = p.removeFromTop(30);
         cPreset.setBounds(top.removeFromLeft(210)); top.removeFromLeft(8);
         bApply.setBounds(top.removeFromRight(96)); top.removeFromRight(8);
         progEdit.setBounds(top);
-        progStatus.setBounds(p.withTrimmedLeft(218));
+        progStatus.setBounds(p.removeFromTop(20).withTrimmedLeft(218));
+        p.removeFromTop(4);
+        auto f = p.removeFromTop(44);
+        auto f1 = f.removeFromLeft(330); lForma.setBounds(f1.removeFromTop(16)); cForma.setBounds(f1.removeFromTop(26)); f.removeFromLeft(12);
+        auto f2 = f.removeFromLeft(240); lReak.setBounds(f2.removeFromTop(16)); sReak.setBounds(f2.removeFromTop(26)); f.removeFromLeft(12);
+        tLos.setBounds(f.withTrimmedTop(16).withHeight(26));
+        p.removeFromTop(4); lStan.setBounds(p.removeFromTop(22));
     }
     auto bottom = r;
     rKnobs = bottom.removeFromLeft(int(bottom.getWidth() * 0.56f)); bottom.removeFromLeft(10); rKontakt = bottom;

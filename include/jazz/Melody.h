@@ -25,6 +25,11 @@ public:
         cfg_ = cfg; rng_ = Rng(seed * 15485863u + 7); hum_.init(cfg.inst, seed + 31);
         n_ = 0; nextStart_ = (cfg.role == ROLE_LEAD) ? 0.5 : 1e9; lastEnd_ = -10; lastPitch_ = center(); motifN_ = 0; pauseCount_ = 0; barsSinceTrill_ = 4;
     }
+    // sterowanie z zewnątrz (forma, bębny)
+    void setDensity(float d) { cfg_.density = std::clamp(d, 0.05f, 1.0f); }
+    float density() const { return cfg_.density; }
+    void setStart(double ppq) { if (cfg_.role == ROLE_LEAD) nextStart_ = ppq; }
+    void restUntil(double ppq) { if (cfg_.role == ROLE_LEAD && nextStart_ < ppq) nextStart_ = ppq; }
     int lo() const { return kFeel[cfg_.inst].lo; }
     int hi() const { return cfg_.inst == I_PIANO ? 84 : kFeel[cfg_.inst].hi; }
     int center() const { return cfg_.inst == I_PIANO ? 69 : (lo() + hi()) / 2; }

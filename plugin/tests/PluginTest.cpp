@@ -131,6 +131,50 @@ int main(int argc, char** argv) {
         check(std::fabs(ap.uiBpm.load() - 100.0) < 3.0, "tempo z audio nie złapane");
         check(ap.uiSnareOnBackbeat.load() > 0.8f, "z audio werbel nie na 2 i 4");
     }
+    // FORMA: domyślnie losowy standard, chorusy idą dalej
+    std::printf("  forma: %s, chorus %d, sekcja %c\n", proc.uiForm.load() >= 0 ? skj::kForms[proc.uiForm.load()].name : "pole", proc.uiChorus.load(), proc.uiSection.load());
+    check(proc.uiForm.load() >= 0, "forma ze standardów nie wybrana");
+    check(proc.uiChorus.load() >= 2, "forma nie przechodzi do następnego chorusa");
+    // INNY START + REAKCJE: dwa starty na żywo z tymi samymi bębnami, potem akcenty i przejścia
+    {
+        struct Ev { long t; int key; };
+        auto runLive = [&](SekcjaJazzProcessor& q, int bars, bool accents, std::vector<Ev>& out, std::vector<long>* accentT, std::vector<long>* fillT) {
+            const double bpmL = 100, spbL = 60.0 / bpmL; double tb = 0;
+            for (int b = 0; b < int(bars * 4 * spbL * sr / bs); ++b) {
+                juce::MidiBuffer midi; double s0 = b * double(bs) / sr, s1 = s0 + bs / sr;
+                while (tb * spbL < s1) {
+                    if (tb * spbL >= s0) {
+                        int off = juce::jlimit(0, bs - 1, int((tb * spbL - s0) * sr)); double f = std::fmod(tb, 4.0); int bar = int(tb / 4.0);
+                        const long at = long(b) * bs + off;
+                        midi.addEvent(juce::MidiMessage::noteOn(10, 51, juce::uint8(70)), off);
+                        if (f < 0.01 || std::fabs(f - 2.0) < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 36, juce::uint8(90)), off);
+                        if (std::fabs(f - 1.0) < 0.01 || std::fabs(f - 3.0) < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 38, juce::uint8(85)), off);
+                        if (accents && bar >= 4 && bar % 2 == 0 && std::fabs(f - 1.5) < 0.01) { midi.addEvent(juce::MidiMessage::noteOn(10, 38, juce::uint8(127)), off); if (accentT) accentT->push_back(at); }
+                        if (accents && bar >= 4 && bar % 4 == 3 && f >= 2.99) { midi.addEvent(juce::MidiMessage::noteOn(10, f < 3.6 ? 48 : 45, juce::uint8(110)), off); if (fillT && f < 3.01) fillT->push_back(long((bar + 1) * 4 * spbL * sr)); }
+                    }
+                    tb += 0.25;
+                }
+                q.processBlock(audio, midi);
+                for (const auto m : midi) if (m.getMessage().isNoteOn()) out.push_back({long(b) * bs + m.samplePosition, m.getMessage().getChannel() * 128 + m.getMessage().getNoteNumber()});
+            }
+        };
+        auto mk = [&](std::unique_ptr<SekcjaJazzProcessor>& q, FakeHead& h) { q = std::make_unique<SekcjaJazzProcessor>(); h.playing = false; h.bpm = 100; q->setPlayHead(&h); q->setPlayConfigDetails(0, 2, sr, bs); q->prepareToPlay(sr, bs); };
+        std::unique_ptr<SekcjaJazzProcessor> qa, qb; FakeHead ha, hb; mk(qa, ha); mk(qb, hb);
+        std::vector<Ev> ea, eb; runLive(*qa, 8, false, ea, nullptr, nullptr); juce::Thread::sleep(3); runLive(*qb, 8, false, eb, nullptr, nullptr);
+        int same = 0; const size_t nn = std::min<size_t>(40, std::min(ea.size(), eb.size()));
+        for (size_t i = 0; i < nn; ++i) same += (std::abs(ea[i].t - eb[i].t) < 200 && ea[i].key == eb[i].key);
+        std::printf("  dwa starty z tymi samymi bębnami: %d/%zu pierwszych nut identycznych (formy: %s / %s)\n", same, nn,
+                    skj::kForms[std::max(0, qa->uiForm.load())].name, skj::kForms[std::max(0, qb->uiForm.load())].name);
+        check(nn >= 20 && same < int(nn) * 6 / 10, "start za każdym razem taki sam");
+        // reakcje: akcent werbla na „i” po 2 -> akord fortepianu w ciągu 40 ms; przejście tomów -> wszyscy na „raz”
+        std::unique_ptr<SekcjaJazzProcessor> qc; FakeHead hc; mk(qc, hc);
+        std::vector<Ev> ec; std::vector<long> acc, fills; runLive(*qc, 24, true, ec, &acc, &fills);
+        int hit = 0; for (long t : acc) { for (auto& e : ec) if (e.key / 128 == 1 && e.t >= t && e.t - t < long(0.04 * sr)) { ++hit; break; } }
+        int fhit = 0; for (long t : fills) { int c = 0; for (auto& e : ec) if ((e.key / 128 == 1 || e.key / 128 == 2) && std::abs(e.t - t) < long(0.05 * sr)) ++c; fhit += c >= 3; }
+        std::printf("  reakcje: akcenty werbla %zu, akord fortepianu od razu po %d; przejścia %zu, zespół na raz po %d (licznik: reakcje %d, przejścia %d)\n", acc.size(), hit, fills.size(), fhit, qc->uiStabs.load(), qc->uiFills.load());
+        check(hit * 2 >= int(acc.size()), "fortepian nie odpowiada na akcenty werbla");
+        check(fhit * 2 >= int(fills.size()) && qc->uiFills.load() >= 3, "zespół nie reaguje na przejścia na tomach");
+    }
     // stan: progresja przeżywa zapis
     proc.setProgressionText("Dm9 | G13sus"); juce::MemoryBlock mb; proc.getStateInformation(mb);
     SekcjaJazzProcessor p2; p2.setStateInformation(mb.getData(), int(mb.getSize()));

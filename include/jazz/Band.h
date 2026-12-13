@@ -39,15 +39,31 @@ public:
         gtr_.init(c.gtr, c.seed + 202);
     }
     bool setProgression(const char* s) { return prog.parse(s); }
+    // nowe ziarno bez kasowania analizy bębnów (inny start za każdym razem); leadStart: kiedy saks wchodzi pierwszy raz
+    void reseed(uint32_t seed, double leadStart) { DrumAnalyzer keep = drums; BandConfig c = cfg_; c.seed = seed; init(c); drums = keep; lead_.setStart(leadStart); }
+    void setLeadDensity(float d) { cfg_.leadDensity = d; lead_.setDensity(d); }
+    void leadRestUntil(double ppq) { lead_.restUntil(ppq); }
+    void leadStartAt(double ppq) { lead_.setStart(ppq); }
+    float baseLeadDensity() const { return cfg_.leadDensity; }
+    // co bębny powiedziały przy ostatnim planowaniu (dla UI i testów)
+    struct Steer { bool fill = false, quiet = false, ride = false, silent = false; Density dens = Srednio; float dyn = 0.6f; } steer;
     void drumNoteOn(double ppq, int note, int vel) { drums.noteOn(ppq, note, vel); }
 
     // Planuj takt `bar` (wołaj najpóźniej na 2. mierze taktu bar-1). Analiza bębnów bierze pełne takty bar-2 i wcześniejsze.
     template <int Cap> void planBar(int bar, double bpm, EventBuffer<Cap>& out, bool sectionChange = false) {
-        drums.endOfBar(bar - 2);
+        // planowane ~1 miarę przed taktem: analiza bierze też bieżący takt (bar-1), więc zespół reaguje od razu
+        drums.endOfBar(bar - 1);
         double r8 = drums.swing8(), r16 = drums.isSwing() ? 0.5 : drums.swing16();
         if (bpm > kFastBpm && r8 > kFastRatio) r8 = kFastRatio;
-        Density dens = drums.density(bar - 1); float dyn = drums.dynamics(bar - 1);
-        bool silent = drums.drumsSilent(bar - 2) && drums.drumsSilent(bar - 3);
+        Density dens = drums.density(bar); float dyn = drums.dynamics(bar);
+        bool silent = drums.drumsSilent(bar - 1) && drums.drumsSilent(bar - 2);
+        const bool fill = drums.fillAtEnd(bar - 1), quiet = drums.quietSection(bar - 1), ride = drums.rideFeel(bar - 1);
+        if (quiet) { dens = Rzadko; dyn = std::min(dyn, 0.45f); }   // cross-stick = cicha sekcja
+        steer.fill = fill; steer.quiet = quiet; steer.ride = ride; steer.silent = silent; steer.dens = dens; steer.dyn = dyn;
+        if (cfg_.lead) {                                      // saks: gęstość za bębnami (bazowa * reakcja)
+            float k = dens == Rzadko ? 0.6f : dens == Gesto ? 1.35f : 1.0f; if (quiet) k *= 0.6f; if (silent) k = 0.3f;
+            lead_.setDensity(cfg_.leadDensity * k);
+        }
         const BarChords& cur = prog.bar(bar); const BarChords& nxt = prog.bar(bar + 1);
 
         bool leadBusy = false;
@@ -70,9 +86,10 @@ public:
             BassMode m;
             if (cfg_.bassMode != BASS_AUTO) m = BassMode(cfg_.bassMode);
             else if (silent) m = BASS_PEDAL;
-            else if (drums.isSwing()) m = dens == Rzadko ? BASS_TWO_FEEL : BASS_WALKING;
+            else if (quiet) m = BASS_TWO_FEEL;
+            else if (ride || drums.isSwing()) m = dens == Rzadko ? BASS_TWO_FEEL : BASS_WALKING;
             else m = BASS_GROOVE;
-            bass_.planBar(bar, bpm, cur, nxt, m, dyn, drums.kickMask(bar - 2), sectionChange, r8, r16, out, push);
+            bass_.planBar(bar, bpm, cur, nxt, m, dyn, drums.kickMask(bar - 1), sectionChange, r8, r16, out, push);
         }
         if (cfg_.lead) lead_.emitBar(bar, bpm, r8, r16, out);
         if (cfg_.answer) ans_.emitBar(bar, bpm, r8, r16, out);

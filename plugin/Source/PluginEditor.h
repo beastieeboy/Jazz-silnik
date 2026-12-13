@@ -42,6 +42,8 @@ private:
     juce::TextButton bSection{"BREAK / ZMIANA SEKCJI"}, bApply{"Zastosuj"};
     juce::ComboBox cBas, cRola, cPreset, cZegar, cWyjscie, cKanal, cZrodlo; juce::Slider sCzul; juce::Label lZrodlo, lCzul, lWejscie; std::unique_ptr<SA> aCzul;
     juce::TextEditor progEdit;
+    juce::ComboBox cForma; juce::Label lForma, lReak, lStan; juce::Slider sReak; juce::ToggleButton tLos{juce::String(juce::CharPointer_UTF8("Inny start za każdym razem"))};
+    std::unique_ptr<CA> aForma; std::unique_ptr<SA> aReak; std::unique_ptr<BA> aLos;
     juce::Label progStatus, lBas, lRola, lZegar, lWyjscie, lKanal;
     std::unique_ptr<BA> aComp, aBas, aSaks, aOdp, aGit, aProw, aPass, aSection;
     std::unique_ptr<CA> aBasTryb, aRola, aZegar, aWyjscie, aKanal, aZrodlo, aUcz; std::unique_ptr<BA> aTempo;

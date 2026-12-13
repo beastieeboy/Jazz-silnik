@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AudioDrums.h"
+#include "Forms.h"
 #include "jazz/jazz.h"
 
 // Sekcja Krzemowa Jazz: bębny MIDI na wejściu -> pianista (centrum zespołu) -> bas, saks, odpowiedzi fortepianu, gitara z Kontakta.
@@ -44,6 +45,9 @@ namespace id {
     inline constexpr const char* nutaTom2 = "nutaTom2";
     inline constexpr const char* uczNute = "uczNute";
     inline constexpr const char* czuloscAudio = "czuloscAudio";
+    inline constexpr const char* forma = "forma";
+    inline constexpr const char* reakcja = "reakcja";
+    inline constexpr const char* losowyStart = "losowyStart";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -97,15 +101,27 @@ public:
     std::atomic<float> uiSwing{0.5f}, uiBpm{0.f};
     std::atomic<int> uiBar{-1}, uiDensity{0}, uiDrumHits{0}, uiPlaying{0}, uiBassPush{0};
     std::atomic<int> uiChannelHits[5]{};
-    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiAudioHits{0}, uiMidiHits{0}, uiLastNote{-1}, uiLastCh{0}, learnedNote{-1};
+    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiForm{-1}, uiChorus{0}, uiChorusMode{0}, uiStabs{0}, uiFills{0}; std::atomic<char> uiSection{'-'};
+    std::atomic<int> uiAudioHits{0}, uiMidiHits{0}, uiLastNote{-1}, uiLastCh{0}, learnedNote{-1};
 
 private:
     void parameterChanged(const juce::String& pid, float) override {
         if (pid != skj::id::zmianaSekcji && pid != skj::id::przepuscBebny && pid != skj::id::wyjscie && pid != skj::id::kanalBebnow
-            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && !juce::String(pid).startsWith("nuta") && pid != skj::id::uczNute && pid != skj::id::czuloscAudio) configDirty.store(true);   // break nie resetuje zespołu
+            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && !juce::String(pid).startsWith("nuta") && pid != skj::id::uczNute && pid != skj::id::czuloscAudio && pid != skj::id::reakcja && pid != skj::id::losowyStart) configDirty.store(true);   // break nie resetuje zespołu
     }
     jazz::BandConfig buildConfig() const;
     void flush(juce::MidiBuffer& midi, int offset);
+    // utwór: forma, chorusy, inny start, reakcje na bębny (wątek audio)
+    void applyProgression();
+    void startSong(double ppqStart);
+    void planChorus(int bar);
+    void inject(jazz::Event e);
+    void reactToHit(double hp, int note, int vel);
+    int role = 0;                          // filtr wyjścia (0 = cały zespół)
+    int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
+    bool forceSwap = false; jazz::Rng songRng{12345};
+    double lastStabPpq = -1e9, lastBassHitPpq = -1e9, fillBarPpq = -1e9; int tomBar = -1000, tomCount = 0;
+    float snareAvg = 80.f, kickAvg = 80.f; int snareSeen = 0, kickSeen = 0;
 
     jazz::Band band;
     jazz::EventQueue<4096> queue;
