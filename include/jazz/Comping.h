@@ -62,6 +62,7 @@ public:
         if (!nh && !tied_) { hits[0] = {0.f, 4.f}; nh = 1; antic = false; }
         // 2. voicing per uderzenie
         int baseVel = kCompVel[dens] + (melodyActive ? kCompVelUnderMelody : 0) + int((dyn - 0.6f) * 16.f);
+        const int accentIdx = nh > 1 ? rng_.range(0, nh - 1) : 0;
         if (++barsSinceSwap_ >= 4 && rng_.chance(0.5f * cfg_.variety)) { forceSwap_ = true; barsSinceSwap_ = 0; }
         for (int i = 0; i < nh; ++i) {
             bool isAntic = antic && i == nh - 1;
@@ -73,7 +74,7 @@ public:
             if (!isAntic && cur.split && hits[i].start < 2.0f && hits[i].start + len > 2.0) len = 2.0 - hits[i].start;
             double t = applySwing(hits[i].start, r8, r16);
             double ms = hum_.nextMs();
-            int vel = hum_.clampVel(hum_.vel(baseVel, kCompVelJitter));
+            int vel = hum_.clampVel(hum_.vel(baseVel, kCompVelJitter) + (i == accentIdx ? 12 : -3));   // jeden akcent w takcie, nie zawsze na raz
             const FeelDef& f = kFeel[cfg_.inst];
             for (int k = 0; k < v.count; ++k) {
                 double roll = (f.rollHiMs > 0) ? (f.rollLoMs + (f.rollHiMs - f.rollLoMs) * rng_.uni()) * k / 3.0 : 0.0;

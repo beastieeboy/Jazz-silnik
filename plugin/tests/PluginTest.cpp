@@ -51,7 +51,8 @@ int main(int argc, char** argv) {
     const char* names[6] = {"", "pianista", "bas", "saks", "fortepian odp.", "gitara"};
     for (int ch = 1; ch <= 5; ++ch) std::printf("  kanał %d (%s): %d nut\n", ch, names[ch], onsPerCh[ch]);
     juce::String ks; for (int k : gtrKs) ks << k << " "; std::printf("  keyswitche gitary: %s\n", ks.toRawUTF8());
-    for (int ch = 1; ch <= 3; ++ch) check(onsPerCh[ch] > 20, "kanał " + juce::String(ch) + " prawie nie gra");
+    for (int ch : {1, 2, 4}) check(onsPerCh[ch] > 20, "kanał " + juce::String(ch) + " prawie nie gra");
+    check(onsPerCh[3] == 0, "saks gra, choć prowadzi fortepian");
     check(onsPerCh[5] > 10, "gitara prawie nie gra");
     check(gtrLow == 0, "gitara trafiła w klawisze patternów 40-43");
     check(firstBlockEvents <= 8, "wysyp nut na starcie: " + juce::String(firstBlockEvents));
@@ -83,7 +84,10 @@ int main(int argc, char** argv) {
         std::printf("  werbel na 2 i 4: %.2f, przesunięć raz: %d\n", lp.uiSnareOnBackbeat.load(), lp.uiShifts.load());
         // cisza 3 takty -> koniec, nic nie wisi
         int on = 0, off = 0;
-        for (int b = 0; b < int(3 * 4 * spb * sr / bs); ++b) { juce::MidiBuffer midi; lp.processBlock(audio, midi); for (const auto m : midi) { if (m.getMessage().isNoteOn()) ++on; if (m.getMessage().isNoteOff()) ++off; } }
+        int lateOn = 0;
+        for (int b = 0; b < int(3 * 4 * spb * sr / bs); ++b) { juce::MidiBuffer midi; lp.processBlock(audio, midi); for (const auto m : midi) { if (m.getMessage().isNoteOn()) { ++on; if (b * bs / sr > 3.0 * spb) ++lateOn; } if (m.getMessage().isNoteOff()) ++off; } }
+        std::printf("  bębny przestały: nut po 3 miarach ciszy %d\n", lateOn);
+        check(lateOn == 0, "bębny skończyły, a zespół gra dalej");
         check(lp.uiPlaying.load() == 0, "po ciszy zespół nie przestał");
         (void)on; (void)off;
         // tryb jednego muzyka: tylko kanał 1
@@ -181,8 +185,8 @@ int main(int argc, char** argv) {
         std::printf("  reakcje: akcenty werbla %zu, akord fortepianu od razu po %d; przejścia %zu, zespół na raz po %d (licznik: reakcje %d, przejścia %d)\n", acc.size(), hit, fills.size(), fhit, qc->uiStabs.load(), qc->uiFills.load());
         check(hit * 2 >= int(acc.size()), "fortepian nie odpowiada na akcenty werbla");
         check(fhit * 2 >= int(fills.size()) && qc->uiFills.load() >= 3, "zespół nie reaguje na przejścia na tomach");
-        int saxAfter = 0; for (long t : fills) { for (auto& e : ec) if (e.key / 128 == 3 && e.t >= t - long(0.03 * sr) && e.t - t < long(0.4 * sr)) { ++saxAfter; break; } }
-        std::printf("  saks na zawołanie bębnów: %d razy, wszedł zaraz po przejściu %d/%zu\n", qc->uiCues.load(), saxAfter, fills.size());
+        int saxAfter = 0; for (long t : fills) { for (auto& e : ec) if (e.key / 128 == 4 && e.t >= t - long(0.03 * sr) && e.t - t < long(0.4 * sr)) { ++saxAfter; break; } }
+        std::printf("  fortepian (prowadzi) na zawołanie bębnów: %d razy, wszedł zaraz po przejściu %d/%zu\n", qc->uiCues.load(), saxAfter, fills.size());
         check(qc->uiCues.load() >= 3, "saks nie odpowiada bębnom");
     }
     // stan: progresja przeżywa zapis

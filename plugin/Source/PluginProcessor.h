@@ -49,6 +49,7 @@ namespace id {
     inline constexpr const char* reakcja = "reakcja";
     inline constexpr const char* losowyStart = "losowyStart";
     inline constexpr const char* saksReaguje = "saksReaguje";
+    inline constexpr const char* prowadzi = "prowadzi";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -120,7 +121,8 @@ private:
     void reactToHit(double hp, int note, int vel);
     int role = 0;                          // filtr wyjścia (0 = cały zespół)
     int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
-    jazz::EventBuffer<256> cueBuf; void cueSax(double at, float energy, double bpm); double curBpm = 100;
+    jazz::EventBuffer<256> cueBuf; void cueSax(double at, float energy, double bpm, bool force = false); double curBpm = 100;
+    bool stoppedEarly = false;
     bool hostArmed = false; double hostIdleSec = 0;
     bool forceSwap = false; jazz::Rng songRng{12345};
     double lastStabPpq = -1e9, lastBassHitPpq = -1e9, fillBarPpq = -1e9; int tomBar = -1000, tomCount = 0;

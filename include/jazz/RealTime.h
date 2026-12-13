@@ -34,6 +34,8 @@ public:
         for (int ch = 0; ch < 16; ++ch) for (int p = 0; p < 128; ++p) if (on_[ch][p]) { emit(0, TimedMsg{0, uint8_t(0x80 | ch), uint8_t(p), 0, 0}); on_[ch][p] = 0; }
         for (int ch = 0; ch < 16; ++ch) emit(0, TimedMsg{0, uint8_t(0xE0 | ch), 0, 0, 0});
     }
+    // usuń zaplanowane note-on / CC / bend kanału ch od ppq (note-off zostają: wyłączą to, co już brzmi)
+    void dropFrom(int ch, double ppq) { int k = 0; for (int i = 0; i < n_; ++i) { const TimedMsg& m = q_[i]; if ((m.status & 0x0F) == ch && m.ppq >= ppq && (m.status & 0xF0) != 0x80) continue; q_[k++] = m; } n_ = k; }
     int size() const { return n_; }
 private:
     void push(const TimedMsg& m) {   // wstawianie sortowane (note-off przed note-on przy tym samym ppq)

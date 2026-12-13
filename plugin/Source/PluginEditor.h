@@ -42,13 +42,14 @@ private:
     juce::TextButton bSection{"BREAK / ZMIANA SEKCJI"}, bApply{"Zastosuj"};
     juce::ComboBox cBas, cRola, cPreset, cZegar, cWyjscie, cKanal, cZrodlo; juce::Slider sCzul; juce::Label lZrodlo, lCzul, lWejscie; std::unique_ptr<SA> aCzul;
     juce::TextEditor progEdit;
-    juce::ComboBox cForma; juce::Label lForma, lReak, lStan; juce::Slider sReak; juce::ToggleButton tReag{juce::String(juce::CharPointer_UTF8("Saks: krótkie zagrywki, czeka na bębny"))}; std::unique_ptr<BA> aReag;
+    juce::ComboBox cProwadzi; juce::Label lProwadzi; std::unique_ptr<CA> aProwadzi;
+    juce::ComboBox cForma; juce::Label lForma, lReak, lStan; juce::Slider sReak; juce::ToggleButton tReag{juce::String(juce::CharPointer_UTF8("Zagrywki, czeka na bębny"))}; std::unique_ptr<BA> aReag;
     juce::ToggleButton tLos{juce::String(juce::CharPointer_UTF8("Inny start za każdym razem"))};
     std::unique_ptr<CA> aForma; std::unique_ptr<SA> aReak; std::unique_ptr<BA> aLos;
     juce::Label progStatus, lBas, lRola, lZegar, lWyjscie, lKanal;
     std::unique_ptr<BA> aComp, aBas, aSaks, aOdp, aGit, aProw, aPass, aSection;
     std::unique_ptr<CA> aBasTryb, aRola, aZegar, aWyjscie, aKanal, aZrodlo, aUcz; std::unique_ptr<BA> aTempo;
-    juce::Rectangle<int> rHeader, rBand, rProg, rKnobs, rKontakt;
+    juce::Rectangle<int> rSetup, rHeader, rBand, rProg, rKnobs, rKontakt;
     int lastHits[5]{}; float glow[5]{}; float drumGlow = 0; int lastDrum = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SekcjaJazzEditor)
 };

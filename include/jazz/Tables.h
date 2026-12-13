@@ -65,26 +65,38 @@ inline constexpr int kNumSymbols = 40;
 enum Density : uint8_t { Rzadko = 0, Srednio = 1, Gesto = 2 };
 struct Hit { float start, len; };
 struct Cell { Hit hits[4]; uint8_t n; bool anticipate; };
-inline constexpr Cell kCellsRzadko[4] = {
-  {{{0.0f, 4.0f}}, 1, false},
-  {{{0.0f, 3.0f}}, 1, false},
-  {{{0.0f, 1.5f}, {2.5f, 1.5f}}, 2, false},
-  {{{0.0f, 2.0f}, {2.0f, 2.0f}}, 2, false},
+// Komórki compingu: jazzowe, nie „na raz” w kółko. Pchnięcia na „i”, Charleston, wejścia na 2 i na „i” po 3,
+// antycypacje następnego akordu. Reguła anty-reggae (nigdy dwa „i” z rzędu bez miary pomiędzy) dalej obowiązuje.
+inline constexpr Cell kCellsRzadko[7] = {
+  {{{0.0f, 4.0f}}, 1, false},                                   // cały takt
+  {{{1.5f, 2.5f}}, 1, false},                                   // tylko pchnięcie na „i” po 2
+  {{{1.0f, 3.0f}}, 1, false},                                   // tylko na 2
+  {{{0.0f, 1.5f}, {3.5f, 0.5f}}, 2, true},                      // raz + antycypacja
+  {{{2.5f, 1.5f}}, 1, false},                                   // „i” po 3
+  {{{0.0f, 2.5f}, {3.0f, 1.0f}}, 2, false},
+  {{{3.5f, 0.5f}}, 1, true},                                    // cisza i tylko złapanie następnego akordu
 };
-inline constexpr Cell kCellsSrednio[4] = {
-  {{{0.0f, 1.5f}, {2.0f, 2.0f}}, 2, false},
-  {{{0.0f, 0.75f}, {1.5f, 2.5f}}, 2, false},
-  {{{0.0f, 3.0f}, {3.5f, 0.5f}}, 2, true},
-  {{{0.0f, 2.0f}, {3.0f, 1.0f}}, 2, false},
+inline constexpr Cell kCellsSrednio[8] = {
+  {{{0.0f, 0.75f}, {1.5f, 2.5f}}, 2, false},                    // Charleston
+  {{{1.0f, 0.5f}, {2.5f, 1.5f}}, 2, false},                     // 2 i „i” po 3
+  {{{0.5f, 1.0f}, {2.0f, 1.0f}, {3.5f, 0.5f}}, 3, true},        // „i” po 1, 3, antycypacja
+  {{{1.5f, 0.5f}, {3.0f, 1.0f}}, 2, false},
+  {{{0.0f, 1.5f}, {2.0f, 0.5f}, {3.5f, 0.5f}}, 3, true},
+  {{{1.0f, 1.0f}, {3.5f, 0.5f}}, 2, true},
+  {{{0.0f, 2.5f}, {3.0f, 1.0f}}, 2, false},
+  {{{0.5f, 0.5f}, {2.0f, 2.0f}}, 2, false},
 };
-inline constexpr Cell kCellsGesto[4] = {
+inline constexpr Cell kCellsGesto[7] = {
+  {{{0.0f, 0.5f}, {1.0f, 0.5f}, {2.5f, 0.5f}, {3.0f, 1.0f}}, 4, false},
+  {{{0.5f, 0.5f}, {1.0f, 1.0f}, {2.5f, 0.5f}, {3.0f, 1.0f}}, 4, false},
+  {{{0.0f, 0.75f}, {1.5f, 0.5f}, {2.0f, 1.0f}, {3.5f, 0.5f}}, 4, true},
+  {{{1.0f, 0.5f}, {1.5f, 1.0f}, {3.0f, 0.5f}, {3.5f, 0.5f}}, 4, true},
+  {{{0.0f, 1.5f}, {2.0f, 0.5f}, {2.5f, 1.5f}}, 3, false},
   {{{0.0f, 0.75f}, {1.5f, 1.0f}, {3.0f, 1.0f}}, 3, false},
-  {{{0.0f, 1.5f}, {1.5f, 1.0f}, {3.0f, 1.0f}}, 3, false},
-  {{{0.0f, 0.75f}, {1.5f, 2.5f}}, 2, false},
-  {{{0.0f, 2.0f}, {2.5f, 1.5f}}, 2, false},
+  {{{0.5f, 1.0f}, {2.0f, 0.5f}, {3.5f, 0.5f}}, 3, true},
 };
 inline constexpr const Cell* kCells[3] = {kCellsRzadko, kCellsSrednio, kCellsGesto};
-inline constexpr int kNumCells[3] = {4, 4, 4};
+inline constexpr int kNumCells[3] = {7, 8, 7};
 inline constexpr int kCompVel[3] = {58, 62, 66};
 inline constexpr int kCompVelJitter = 10;
 inline constexpr int kCompVelUnderMelody = -6;

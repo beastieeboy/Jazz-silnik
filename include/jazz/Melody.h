@@ -62,8 +62,9 @@ public:
     }
     // Zagrywka na zawołanie bębnów: od `at` (pełne miary), od razu do `out` (nie czeka na plan taktu).
     // Zwraca false, gdy saks jeszcze gra (nie przerywa sam siebie). energy 0..1 = jak mocno zagrali bębny.
-    template <class Prog, int Cap> bool cue(double at, float energy, const Prog& prog, double bpm, double r8, double r16, EventBuffer<Cap>& out) {
-        if (cfg_.role != ROLE_LEAD || at < emittedUntil_ + 0.25) return false;
+    template <class Prog, int Cap> bool cue(double at, float energy, const Prog& prog, double bpm, double r8, double r16, EventBuffer<Cap>& out, bool force = false) {
+        if (cfg_.role != ROLE_LEAD || (!force && at < emittedUntil_ + 0.25)) return false;
+        if (force) emittedUntil_ = at;
         n_ = 0;                                                   // niewyemitowana fraza z planu ustępuje odpowiedzi na bębny
         double end = lick(at, prog, energy);
         for (int b = int(std::floor(at / 4.0)); b * 4.0 < end + 0.01; ++b) emitBar(b, bpm, r8, r16, out);

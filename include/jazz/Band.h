@@ -46,12 +46,13 @@ public:
     void leadRestUntil(double ppq) { lead_.restUntil(ppq); }
     void leadStartAt(double ppq) { lead_.setStart(ppq); }
     // bębny „wołają” saksa: zagrywka od razu (od `at`), z feelingiem z analizy
-    template <int Cap> bool cueLead(double at, float energy, double bpm, EventBuffer<Cap>& out) {
+    template <int Cap> bool cueLead(double at, float energy, double bpm, EventBuffer<Cap>& out, bool force = false) {
         if (!cfg_.lead) return false;
         double r8 = drums.swing8(), r16 = drums.isSwing() ? 0.5 : drums.swing16();
         if (bpm > kFastBpm && r8 > kFastRatio) r8 = kFastRatio;
-        return lead_.cue(at, energy, prog, bpm, r8, r16, out);
+        return lead_.cue(at, energy, prog, bpm, r8, r16, out, force);
     }
+    int leadChannel() const { return cfg_.chLead - 1; }
     float baseLeadDensity() const { return cfg_.leadDensity; }
     // co bębny powiedziały przy ostatnim planowaniu (dla UI i testów)
     struct Steer { bool fill = false, quiet = false, ride = false, silent = false; Density dens = Srednio; float dyn = 0.6f; } steer;
