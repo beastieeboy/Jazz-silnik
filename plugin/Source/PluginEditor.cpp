@@ -153,7 +153,15 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     tReag.setColour(juce::ToggleButton::tickColourId, T::amber); addAndMakeVisible(tReag); aReag = std::make_unique<BA>(proc.apvts, id::saksReaguje, tReag);
     lStan.setFont(juce::FontOptions(13.f, juce::Font::bold)); lStan.setColour(juce::Label::textColourId, T::amber); addAndMakeVisible(lStan);
     // TEMAT z pliku MIDI
-    addAndMakeVisible(bTemat); addAndMakeVisible(bTematX);
+    addAndMakeVisible(bTemat); addAndMakeVisible(bTematX); addAndMakeVisible(cTemat);
+    cTemat.setTextWhenNothingSelected(juce::String(juce::CharPointer_UTF8("Polskie tematy: Chopin…")));
+    for (int i = 0; i < skj::kNumBuiltinThemes; ++i) cTemat.addItem(juce::String(juce::CharPointer_UTF8(skj::kBuiltinThemes[i].name)), i + 1);
+    if (proc.theme.has() && proc.theme.path().isEmpty() && proc.builtinTheme >= 0) cTemat.setSelectedId(proc.builtinTheme + 1, juce::dontSendNotification);
+    cTemat.onChange = [this] {
+        const int i = cTemat.getSelectedId() - 1; if (i < 0) return;
+        themeErr = {}; themeInfo = proc.useBuiltinTheme(i);
+        progEdit.setText(proc.getProgressionText(), false); applyProgression(); refreshThemeLabel();
+    };
     tTemat.setColour(juce::ToggleButton::tickColourId, T::teal); addAndMakeVisible(tTemat); aTemat = std::make_unique<BA>(proc.apvts, id::tematGraj, tTemat);
     sCyt.setSliderStyle(juce::Slider::LinearHorizontal); sCyt.setTextBoxStyle(juce::Slider::TextBoxRight, false, 52, 22); sCyt.setColour(juce::Slider::trackColourId, T::teal);
     addAndMakeVisible(sCyt); aCyt = std::make_unique<SA>(proc.apvts, id::cytaty, sCyt); sCyt.updateText();
@@ -163,10 +171,10 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
         chooser = std::make_unique<juce::FileChooser>(juce::String(juce::CharPointer_UTF8("Melodia tematu (plik MIDI, od 1. taktu formy)")), juce::File(), "*.mid;*.midi");
         chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) {
             const auto f = fc.getResult(); if (!f.existsAsFile()) return;
-            themeErr = {}; themeInfo = proc.theme.load(f, themeErr); refreshThemeLabel();
+            themeErr = {}; themeInfo = proc.theme.load(f, themeErr); cTemat.setSelectedId(0, juce::dontSendNotification); refreshThemeLabel();
         });
     };
-    bTematX.onClick = [this] { proc.theme.clear(); themeInfo = {}; themeErr = {}; refreshThemeLabel(); };
+    bTematX.onClick = [this] { cTemat.setSelectedId(0, juce::dontSendNotification); proc.theme.clear(); themeInfo = {}; themeErr = {}; refreshThemeLabel(); };
     if (proc.theme.has()) { const auto& d = proc.theme.get(); themeInfo = juce::String(juce::CharPointer_UTF8(d.name)) + juce::String(juce::CharPointer_UTF8(" · ")) + juce::String(d.bars) + juce::String(juce::CharPointer_UTF8(" taktów · ")) + juce::String(d.count) + " nut"; }
     refreshThemeLabel();
 
@@ -293,7 +301,7 @@ void SekcjaJazzEditor::resized() {
     }
     auto colA = r.removeFromLeft(580); r.removeFromLeft(10);
     rSetup = r; rKontakt = {};
-    rProg = colA.removeFromTop(300); colA.removeFromTop(10); rKnobs = colA;
+    rProg = colA.removeFromTop(330); colA.removeFromTop(10); rKnobs = colA;
     {
         auto p = rProg.reduced(14, 0).withTrimmedTop(26).withTrimmedBottom(8);
         auto top = p.removeFromTop(30);
@@ -311,6 +319,7 @@ void SekcjaJazzEditor::resized() {
         auto tr = p.removeFromTop(44); auto tr1 = tr.removeFromLeft(350).withTrimmedTop(16);
         bTemat.setBounds(tr1.removeFromLeft(168)); tr1.removeFromLeft(6); bTematX.setBounds(tr1.removeFromLeft(52)); tr1.removeFromLeft(6); tTemat.setBounds(tr1);
         tr.removeFromLeft(12); lCyt.setBounds(tr.removeFromTop(16)); sCyt.setBounds(tr.removeFromTop(26));
+        p.removeFromTop(4); cTemat.setBounds(p.removeFromTop(28).removeFromLeft(350));
         lTemat.setBounds(p.removeFromTop(22));
         p.removeFromTop(2); lStan.setBounds(p.removeFromTop(22));
     }

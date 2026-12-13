@@ -71,6 +71,20 @@ public:
         has_.store(true); path_ = f.getFullPathName();
         return juce::String(juce::CharPointer_UTF8(d.name)) + juce::String(juce::CharPointer_UTF8(" · ")) + juce::String(d.bars) + juce::String(juce::CharPointer_UTF8(" taktów · ")) + juce::String(d.count) + " nut";
     }
+    // wbudowany temat (domena publiczna): nuty już jednogłosowe, od 1. taktu
+    juce::String loadNotes(const char* name, const ThemeNote* src, int cnt, int bars) {
+        ThemeData& d = slot_[1 - active_.load()];
+        d.count = 0;
+        for (int i = 0; i < cnt && d.count < ThemeData::kMax; ++i) if (src[i].t < bars * 4.f) { d.n[d.count] = src[i]; d.n[d.count].len = std::min(src[i].len, bars * 4.f - src[i].t); ++d.count; }
+        d.bars = bars;
+        std::vector<int> ps; for (int i = 0; i < d.count; ++i) ps.push_back(d.n[i].p);
+        std::nth_element(ps.begin(), ps.begin() + ps.size() / 2, ps.end());
+        const int med = ps[ps.size() / 2]; d.shift = 0;
+        while (med + d.shift < 64) d.shift += 12; while (med + d.shift > 80) d.shift -= 12;
+        std::strncpy(d.name, name, sizeof(d.name) - 1); d.name[sizeof(d.name) - 1] = 0;
+        active_.store(1 - active_.load()); has_.store(true); path_ = {};
+        return juce::String(juce::CharPointer_UTF8(d.name)) + juce::String(juce::CharPointer_UTF8(" · ")) + juce::String(d.bars) + juce::String(juce::CharPointer_UTF8(" taktów · ")) + juce::String(d.count) + juce::String(juce::CharPointer_UTF8(" nut · domena publiczna"));
+    }
     void clear() { has_.store(false); path_ = {}; }
     bool has() const { return has_.load(); }
     const ThemeData& get() const { return slot_[active_.load()]; }

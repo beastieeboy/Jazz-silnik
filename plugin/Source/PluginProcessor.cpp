@@ -214,6 +214,15 @@ void SekcjaJazzProcessor::planChorus(int bar) {
 
 // TEMAT: chorus tematu = fortepian gra melodię z pliku po swojemu (swing, antycypacje, przednutki, tryle, oktawy, obiegnięcia);
 // solówki = co jakiś czas cytat 2 taktów tematu z tego samego miejsca formy, potem dalej improwizacja
+juce::String SekcjaJazzProcessor::useBuiltinTheme(int i) {   // wątek okna albo odtwarzanie stanu
+    if (i < 0 || i >= skj::kNumBuiltinThemes) return {};
+    const auto& b = skj::kBuiltinThemes[i];
+    builtinTheme = i;
+    if (auto* f = apvts.getParameter(id::forma)) f->setValueNotifyingHost(0.f);   // akordy tematu, nie losowy standard
+    setProgressionText(juce::String(juce::CharPointer_UTF8(b.prog)));
+    return theme.loadNotes(b.name, b.notes, b.count, b.bars);
+}
+
 void SekcjaJazzProcessor::planTheme(int bar) {
     if (!theme.has() || apvts.getRawParameterValue(id::tematGraj)->load() < 0.5f) { uiThemeState = 0; return; }
     const auto& T = theme.get();
@@ -542,7 +551,7 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
 }
 
 void SekcjaJazzProcessor::getStateInformation(juce::MemoryBlock& dest) {
-    auto st = apvts.copyState(); st.setProperty("progresja", getProgressionText(), nullptr); st.setProperty("tematPlik", theme.path(), nullptr);
+    auto st = apvts.copyState(); st.setProperty("progresja", getProgressionText(), nullptr); st.setProperty("tematPlik", theme.path(), nullptr); st.setProperty("tematWbud", theme.has() && theme.path().isEmpty() ? builtinTheme : -1, nullptr);
     if (auto xml = st.createXml()) copyXmlToBinary(*xml, dest);
 }
 void SekcjaJazzProcessor::setStateInformation(const void* data, int size) {
@@ -551,6 +560,7 @@ void SekcjaJazzProcessor::setStateInformation(const void* data, int size) {
         if (st.isValid()) {
             if (st.hasProperty("progresja")) setProgressionText(st["progresja"].toString());
             if (st.hasProperty("tematPlik") && st["tematPlik"].toString().isNotEmpty()) { juce::String err; theme.load(juce::File(st["tematPlik"].toString()), err); }
+            else if (st.hasProperty("tematWbud") && int(st["tematWbud"]) >= 0) { const int bi = int(st["tematWbud"]); const auto& b = skj::kBuiltinThemes[std::min(bi, skj::kNumBuiltinThemes - 1)]; builtinTheme = bi; theme.loadNotes(b.name, b.notes, b.count, b.bars); }
             apvts.replaceState(st); configDirty = true;
         }
     }

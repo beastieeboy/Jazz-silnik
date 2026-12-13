@@ -245,6 +245,18 @@ int main(int argc, char** argv) {
             check(lead2 > 20, "po temacie fortepian milczy");
             tf.deleteFile();
         }
+        // WBUDOWANE TEMATY (Chopin, domena publiczna): akordy poprawne, fortepian gra melodię
+        for (int bi = 0; bi < skj::kNumBuiltinThemes; ++bi) {
+            int bars = 0; const bool ok = SekcjaJazzProcessor::validateProgression(juce::String(juce::CharPointer_UTF8(skj::kBuiltinThemes[bi].prog)), &bars);
+            check(ok && bars == skj::kBuiltinThemes[bi].bars, "akordy wbudowanego tematu nie przechodzą walidacji albo zła liczba taktów");
+            std::unique_ptr<SekcjaJazzProcessor> qb2; FakeHead hb2; mk(qb2, hb2);
+            qb2->useBuiltinTheme(bi);
+            std::vector<Ev> eb2; runLive(*qb2, skj::kBuiltinThemes[bi].bars, false, eb2, nullptr, nullptr);
+            int found = 0, total = 0; const auto& B = skj::kBuiltinThemes[bi];
+            for (int i = 0; i < B.count; ++i) { if (B.notes[i].t > B.bars * 4 - 2) continue; ++total; for (auto& e : eb2) if (e.key / 128 == 4 && (e.key % 128) % 12 == B.notes[i].p % 12 && std::fabs(e.t / sr - B.notes[i].t * 0.6) < 0.45 * 0.6) { ++found; break; } }
+            std::printf("  %s: forma %d t., zagrane %d/%d nut tematu, stan %d\n", B.name, qb2->uiProgBars.load(), found, total, qb2->uiThemeState.load());
+            check(qb2->uiProgBars.load() == B.bars && found * 10 >= total * 8, "wbudowany temat nie gra");
+        }
     }
     // stan: progresja przeżywa zapis
     proc.setProgressionText("Dm9 | G13sus"); juce::MemoryBlock mb; proc.getStateInformation(mb);

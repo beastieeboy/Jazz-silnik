@@ -3,6 +3,7 @@
 #include "AudioDrums.h"
 #include "Forms.h"
 #include "Theme.h"
+#include "BuiltinThemes.h"
 #include "jazz/jazz.h"
 
 // Sekcja Krzemowa Jazz: bębny MIDI na wejściu -> pianista (centrum zespołu) -> bas, saks, odpowiedzi fortepianu, gitara z Kontakta.
@@ -131,7 +132,7 @@ private:
     int role = 0;                          // filtr wyjścia (0 = cały zespół)
     int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
 public:
-    skj::ThemeStore theme; std::atomic<int> uiProgBars{0}, uiThemeState{0}, uiThemeBar{0}, uiThemeQuotes{0}, uiThemeNotes{0};   // 0 brak, 1 gram temat, 2 cytat, 3 improwizacja wokół
+    skj::ThemeStore theme; int builtinTheme = -1; juce::String useBuiltinTheme(int i); std::atomic<int> uiProgBars{0}, uiThemeState{0}, uiThemeBar{0}, uiThemeQuotes{0}, uiThemeNotes{0};   // 0 brak, 1 gram temat, 2 cytat, 3 improwizacja wokół
 private:
     int songStartBar = 0; double quoteUntil = -1e9, lastCuePpq = -1e9; void planTheme(int bar);
     jazz::EventBuffer<256> cueBuf; void cueSax(double at, float energy, double bpm, bool force = false); double curBpm = 100;

@@ -48,6 +48,7 @@ private:
     juce::ComboBox cProwadzi; juce::Label lProwadzi; std::unique_ptr<CA> aProwadzi;
     juce::ComboBox cForma; juce::Label lForma, lReak, lStan; juce::Slider sReak; juce::ToggleButton tReag{juce::String(juce::CharPointer_UTF8("Zagrywki, czeka na bębny"))}; std::unique_ptr<BA> aReag;
     juce::TextButton bTemat{juce::String(juce::CharPointer_UTF8("Wczytaj temat (MIDI)…"))}, bTematX{juce::String(juce::CharPointer_UTF8("Usuń"))};
+    juce::ComboBox cTemat;
     juce::ToggleButton tTemat{juce::String(juce::CharPointer_UTF8("Graj temat"))}; juce::Slider sCyt; juce::Label lCyt, lTemat; std::unique_ptr<BA> aTemat; std::unique_ptr<SA> aCyt;
     std::unique_ptr<juce::FileChooser> chooser; juce::String themeInfo, themeErr; void refreshThemeLabel();
     juce::ToggleButton tLos{juce::String(juce::CharPointer_UTF8("Inny start za każdym razem"))};
