@@ -31,7 +31,7 @@ public:
         int best = -1; double bestScore = -1;
         for (int ti = 0; ti < mf.getNumTracks(); ++ti) {
             const auto* tr = mf.getTrack(ti); int cnt = 0; double sum = 0;
-            for (const auto* ev : *tr) if (ev->message.isNoteOn() && ev->message.getChannel() != 10) { ++cnt; sum += ev->message.getNoteNumber(); }
+            for (const auto* ev : *tr) if (ev->message.isNoteOn() && ev->message.getChannel() != 10 && ev->message.getChannel() != 16) { ++cnt; sum += ev->message.getNoteNumber(); }
             if (cnt < 4) continue;
             const double sc = cnt + 0.5 * (sum / cnt);
             if (sc > bestScore) { bestScore = sc; best = ti; }
