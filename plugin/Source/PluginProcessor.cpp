@@ -11,7 +11,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
     auto noteAttr = juce::AudioParameterIntAttributes().withStringFromValueFunction(noteName);
     auto P = [](const char* s) { return juce::ParameterID{s, 1}; };
     l.add(std::make_unique<API>(P(id::wariacja), "Wariacja", 1, 99, 1));
-    l.add(std::make_unique<APF>(P(id::ozdobniki), "Ozdobniki", juce::NormalisableRange<float>(0.f, 1.f), 0.8f, pct));
+    l.add(std::make_unique<APF>(P(id::ozdobniki), "Ozdobniki", juce::NormalisableRange<float>(0.f, 1.f), 0.5f, pct));
     l.add(std::make_unique<APF>(P(id::gestoscSaksu), juce::String(juce::CharPointer_UTF8("Gęstość prowadzącego")), juce::NormalisableRange<float>(0.f, 1.f), 0.45f, pct));
     l.add(std::make_unique<APC>(P(id::basTryb), "Tryb basu", juce::StringArray{juce::String(juce::CharPointer_UTF8("Auto (słucha bębnów)")), juce::String(juce::CharPointer_UTF8("Groove (łapie stopę)")), "2-feel", "Walking", juce::String(juce::CharPointer_UTF8("Pedał"))}, 0));
     l.add(std::make_unique<APB>(P(id::comping), "Pianista comping", true));
@@ -55,7 +55,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
     l.add(std::make_unique<APC>(P(id::tempoTryb), "Tempo", juce::StringArray{juce::String(juce::CharPointer_UTF8("Auto: rozpoznaj ½ / 1 / 2×")), juce::String(juce::CharPointer_UTF8("Normalne ×1")), juce::String(juce::CharPointer_UTF8("Double time ×2")), juce::String(juce::CharPointer_UTF8("Half time ×½"))}, 0));
     l.add(std::make_unique<APB>(P(id::latencja), juce::String(juce::CharPointer_UTF8("Latencja (RTL)")), true));
     l.add(std::make_unique<APC>(P(id::interfejs), "Interfejs", juce::StringArray{"TNX (Dante)", "USB WING"}, 0));
-    l.add(std::make_unique<APF>(P(id::wirtuozeria), "Wirtuozeria (biegniki, tryle)", juce::NormalisableRange<float>(0.f, 1.f), 0.6f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
+    l.add(std::make_unique<APF>(P(id::wirtuozeria), "Wirtuozeria (biegniki, tryle)", juce::NormalisableRange<float>(0.f, 1.f), 0.3f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
     l.add(std::make_unique<APC>(P(id::feel), "Feel", juce::StringArray{juce::String(juce::CharPointer_UTF8("Auto (z bębnów)")), juce::String(juce::CharPointer_UTF8("Swing jazzowy zawsze")), "Straight"}, 1));
     l.add(std::make_unique<APC>(P(id::prowadzi), "Prowadzi", juce::StringArray{juce::String(juce::CharPointer_UTF8("Fortepian (saks milczy)")), "Saksofon", juce::String(juce::CharPointer_UTF8("Saksofon + odpowiedzi fortepianu"))}, 0));
     l.add(std::make_unique<APB>(P(id::saksReaguje), juce::String(juce::CharPointer_UTF8("Prowadzący: krótkie zagrywki, czeka na bębny")), true));
@@ -172,7 +172,7 @@ void SekcjaJazzProcessor::startSong(double ppqStart) {
     if (int(apvts.getRawParameterValue(id::forma)->load()) == 1 && vary) lastFormaSel = -1;   // losuj standard od nowa
     applyProgression();
     // wejście saksu: od razu, po 2 / 4 taktach (intro fortepianu) albo z przedtaktem
-    const double bar0 = std::floor(ppqStart / 4.0) * 4.0; songStartBar = int(bar0 / 4.0); quoteUntil = -1e9;
+    const double bar0 = std::floor(ppqStart / 4.0) * 4.0; songStartBar = int(bar0 / 4.0); quoteUntil = -1e9; lastCuePpq = -1e9;
     static constexpr double starts[] = {0.5, 8.0 - 0.5, 16.0 - 0.5, 16.5, 2.0, 32.0 - 0.5};
     const int k = vary ? songRng.range(0, 5) : 0;
     band.leadStartAt(bar0 + starts[k]);
@@ -284,11 +284,12 @@ void SekcjaJazzProcessor::planTheme(int bar) {
 
 void SekcjaJazzProcessor::cueSax(double at, float energy, double bpm, bool force) {
     if (apvts.getRawParameterValue(id::saksReaguje)->load() < 0.5f || chorusMode == 2 || uiThemeState.load() == 1 || at < quoteUntil) return;   // temat i cytat mają pierwszeństwo
+    if (!force && at - lastCuePpq < 8.0) return;   // najwyżej jedna odpowiedź na 2 takty: fraza ma się wybrzmieć
     cueBuf.clear();
     if (force) queue.dropFrom(band.leadChannel(), at - 0.01);   // przejście bębnów ma pierwszeństwo: prowadzący przerywa i wchodzi na „raz”
     if (!band.cueLead(at, energy, bpm, cueBuf, force)) return;
     for (int i = 0; i < cueBuf.n; ++i) { auto e = cueBuf.e[i]; if (role > 0) { if (e.ch != role - 1) continue; e.ch = 0; } queue.add(e); }
-    uiCues.fetch_add(1);
+    uiCues.fetch_add(1); lastCuePpq = at;
 }
 
 void SekcjaJazzProcessor::inject(jazz::Event e) {
@@ -314,7 +315,7 @@ void SekcjaJazzProcessor::reactToHit(double hp, int note, int vel) {
             jazz::Voicing v = jazz::chooseVoicing(ch, nullptr);
             const uint8_t vv = uint8_t(std::clamp(vel - 8, 60, 118));
             for (int i = 0; i < v.count; ++i) inject({at, offbeat ? 0.22 : 0.4, jazz::EV_NOTE, 0, uint8_t(v.n[i]), vv, 0, jazz::I_RHODES, 4});
-            if (songRng.chance(0.25f + 0.5f * r)) cueSax(std::ceil((hp + 0.3) * 2.0) / 2.0, float(vel) / 127.f, curBpm);   // saks odpowiada werblowi
+            if (songRng.chance(0.1f + 0.25f * r)) cueSax(std::ceil((hp + 0.3) * 2.0) / 2.0, float(vel) / 127.f, curBpm);   // saks odpowiada werblowi
         }
     } else if (note == 35 || note == 36) {
         const bool accent = kickSeen > 4 && vel > kickAvg + 16.f;
@@ -323,7 +324,7 @@ void SekcjaJazzProcessor::reactToHit(double hp, int note, int vel) {
             lastBassHitPpq = hp;
             const int root = (ch.bass >= 0 ? ch.bass : ch.root);
             inject({at, 0.45, jazz::EV_NOTE, 1, uint8_t(28 + (root + 12 - 4) % 12), uint8_t(std::clamp(vel, 70, 120)), 0, jazz::I_BAS, 4});
-            if (offbeat && songRng.chance(0.25f * r)) cueSax(std::ceil((hp + 0.3) * 2.0) / 2.0, 0.5f, curBpm);
+            if (offbeat && songRng.chance(0.1f * r)) cueSax(std::ceil((hp + 0.3) * 2.0) / 2.0, 0.5f, curBpm);
         }
     } else if (note == 48 || note == 45 || note == 41 || note == 43 || note == 47 || note == 50) {
         if (bar != tomBar) { tomBar = bar; tomCount = 0; }
@@ -341,7 +342,7 @@ void SekcjaJazzProcessor::reactToHit(double hp, int note, int vel) {
                 chorusMode = 2; uiChorusMode = chorusMode; forceSwap = true;
             } else {
                 if (chorusMode == 2) { chorusMode = 1; band.setLeadDensity(std::min(1.f, band.baseLeadDensity() * 1.4f)); uiChorusMode = chorusMode; forceSwap = true; }
-                if (songRng.chance(0.6f + 0.4f * r)) cueSax(fillBarPpq + (songRng.chance(0.3f) ? 0.5 : 0.0), 0.85f, curBpm, true);
+                if (songRng.chance(0.4f + 0.3f * r)) cueSax(fillBarPpq + (songRng.chance(0.3f) ? 0.5 : 0.0), 0.85f, curBpm, true);
             }
         }
     }

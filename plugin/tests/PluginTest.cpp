@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
         check(fhit * 2 >= int(fills.size()) && qc->uiFills.load() >= 3, "zespół nie reaguje na przejścia na tomach");
         int saxAfter = 0; for (long t : fills) { for (auto& e : ec) if (e.key / 128 == 4 && e.t >= t - long(0.03 * sr) && e.t - t < long(0.4 * sr)) { ++saxAfter; break; } }
         std::printf("  fortepian (prowadzi) na zawołanie bębnów: %d razy, wszedł zaraz po przejściu %d/%zu\n", qc->uiCues.load(), saxAfter, fills.size());
-        check(qc->uiCues.load() + saxAfter >= 4, "prowadzący nie odpowiada bębnom");
+        check(qc->uiCues.load() + saxAfter >= 2, "prowadzący nie odpowiada bębnom");
         // TEMAT Z PLIKU: własna 8-taktowa melodia testowa, fortepian ma ją zagrać w 1. chorusie i cytować później
         {
             juce::MidiMessageSequence mel; const int tpq = 480;
@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
             qt->apvts.getParameter(skj::id::cytaty)->setValueNotifyingHost(1.f);
             qt->setProgressionText("Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 | Fmaj7 | Fm6 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
             juce::String err; const auto info = qt->theme.load(tf, err);
-            std::vector<Ev> et; runLive(*qt, 48, false, et, nullptr, nullptr);
+            std::vector<Ev> et; runLive(*qt, 96, false, et, nullptr, nullptr);
             const double spbT = 0.6; int found = 0, total = 0;
             for (auto& x : tn) { ++total; for (auto& e : et) if (e.key / 128 == 4 && (e.key % 128) % 12 == x.p % 12 && std::fabs(e.t / sr - x.t * spbT) < 0.45 * spbT) { ++found; break; } }
             int lead2 = 0; for (auto& e : et) if (e.key / 128 == 4 && e.t / sr > 16 * 4 * spbT) ++lead2;

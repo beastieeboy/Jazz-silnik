@@ -195,7 +195,7 @@ private:
     double waitBeats() { return 5.0 + rng_.uni() * (5.0 + 6.0 * (1.0 - cfg_.density)); }   // czeka ~1,5–4 takty: zwykle wcześniej zawołają go bębny
 
     template <class Prog> void phrase(double S, const Prog& prog, bool answerMode, double wa, double wb) {
-        if (cfg_.reactive && !answerMode) {   // tryb reaktywny: krótka fraza z 1–2 zagrywek, potem czekanie
+        if (cfg_.reactive && !answerMode && rng_.chance(0.25f + 0.35f * cfg_.virtuosity)) {   // tryb reaktywny: czasem zagrywki z rzędu; zwykle treściwa fraza z motywem (niżej)
             const float v = cfg_.virtuosity;
             double e = rng_.chance(0.45f * v) ? run(S, prog, 4 * rng_.range(1, 1 + int(v * 3))) : lick(S, prog, cfg_.density);
             const int extra = int(v * 3.0f * rng_.uni() + (rng_.chance(0.3f + 0.4f * cfg_.density) ? 1 : 0));   // dłuższe zdania przy wysokiej wirtuozerii
