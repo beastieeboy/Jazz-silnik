@@ -54,8 +54,8 @@ R.SetMediaTrackInfo_Value(brain, "I_RECMON", 1)
 local drums = findTrack("DRUM TO MIDI") or findTrack("MIDI IN")
 if drums then
   local s = R.CreateTrackSend(drums, brain)
-  R.SetTrackSendInfo_Value(drums, 0, s, "I_SRCCHAN", -1)
-  R.SetTrackSendInfo_Value(drums, 0, s, "I_MIDIFLAGS", 0)
+  R.SetTrackSendInfo_Value(drums, 0, s, "I_SRCCHAN", 0)      -- audio 1/2: wtyczka (od 0.3.0) słyszy bębny z audio
+  R.SetTrackSendInfo_Value(drums, 0, s, "I_MIDIFLAGS", 0)    -- i MIDI, jeśli jest
   local _, dn = R.GetTrackName(drums); log[#log + 1] = "bębny MIDI z: " .. dn
 else
   log[#log + 1] = "brak ścieżki z bębnami MIDI: wstaw item MIDI z perkusją na SK JAZZ"
