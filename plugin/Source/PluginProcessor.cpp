@@ -281,8 +281,13 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
 
     double bpm, ppq0;
     if (useHost) {
-        if (!hostPlaying) { if (wasPlaying) flush(midi, 0); wasPlaying = false; uiPlaying = 0; liveRunning = false; return; }
+        if (!hostPlaying) { if (wasPlaying) flush(midi, 0); wasPlaying = false; uiPlaying = 0; liveRunning = false; hostArmed = false; return; }
         if (liveRunning) { flush(midi, 0); liveRunning = false; wasPlaying = false; }
+        if (clockMode == 0) {   // Auto + Play: siatka z transportu, ale zespół czeka na bębny i milknie, gdy bębny milkną
+            if (nh > 0) { hostIdleSec = 0; hostArmed = true; } else hostIdleSec += n / sr;
+            if (hostArmed && hostIdleSec > 2.0 * 4.0 * 60.0 / std::max(30.0, *pos->getBpm())) { hostArmed = false; if (wasPlaying) flush(midi, 0); wasPlaying = false; }
+            if (!hostArmed) { uiPlaying = 0; return; }
+        }
         bpm = *pos->getBpm(); ppq0 = *pos->getPpqPosition(); uiPlaying = 1;
     } else {
         // ZEGAR NA ŻYWO: start od pierwszego uderzenia (= „raz”), tempo z projektu, potem łapie tempo i fazę bębniarza

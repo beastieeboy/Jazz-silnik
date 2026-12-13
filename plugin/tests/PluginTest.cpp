@@ -131,6 +131,13 @@ int main(int argc, char** argv) {
         check(std::fabs(ap.uiBpm.load() - 100.0) < 3.0, "tempo z audio nie złapane");
         check(ap.uiSnareOnBackbeat.load() > 0.8f, "z audio werbel nie na 2 i 4");
     }
+    // Play bez bębnów: w trybie Auto zespół czeka
+    {
+        SekcjaJazzProcessor wp; FakeHead hw; hw.playing = true; hw.bpm = 100; wp.setPlayHead(&hw); wp.setPlayConfigDetails(0, 2, sr, bs); wp.prepareToPlay(sr, bs);
+        int quiet = 0; for (int b = 0; b < int(8 * 4 * 0.6 * sr / bs); ++b) { juce::MidiBuffer m; wp.processBlock(audio, m); for (const auto x : m) quiet += x.getMessage().isNoteOn(); hw.ppq += bs / sr * hw.bpm / 60.0; }
+        std::printf("  Play bez bębnów (Auto): %d nut\n", quiet);
+        check(quiet == 0, "na Play gra sam, nie czeka na bębny");
+    }
     // FORMA: domyślnie losowy standard, chorusy idą dalej
     std::printf("  forma: %s, chorus %d, sekcja %c\n", proc.uiForm.load() >= 0 ? skj::kForms[proc.uiForm.load()].name : "pole", proc.uiChorus.load(), proc.uiSection.load());
     check(proc.uiForm.load() >= 0, "forma ze standardów nie wybrana");

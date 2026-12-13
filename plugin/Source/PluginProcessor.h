@@ -119,6 +119,7 @@ private:
     void reactToHit(double hp, int note, int vel);
     int role = 0;                          // filtr wyjścia (0 = cały zespół)
     int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
+    bool hostArmed = false; double hostIdleSec = 0;
     bool forceSwap = false; jazz::Rng songRng{12345};
     double lastStabPpq = -1e9, lastBassHitPpq = -1e9, fillBarPpq = -1e9; int tomBar = -1000, tomCount = 0;
     float snareAvg = 80.f, kickAvg = 80.f; int snareSeen = 0, kickSeen = 0;
