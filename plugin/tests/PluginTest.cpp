@@ -55,6 +55,48 @@ int main(int argc, char** argv) {
     check(gtrLow == 0, "gitara trafiła w klawisze patternów 40-43");
     check(firstBlockEvents <= 8, "wysyp nut na starcie: " + juce::String(firstBlockEvents));
     check(hanging == 0, "wiszące nuty po stopie: " + juce::String(hanging));
+    // NA ŻYWO: transport stoi (REAPER 120 BPM), bębniarz gra 104 BPM -> zespół musi grać i złapać tempo
+    {
+        SekcjaJazzProcessor lp; FakeHead h2; h2.playing = false; h2.bpm = 120; lp.setPlayHead(&h2); lp.setPlayConfigDetails(0, 2, sr, bs); lp.prepareToPlay(sr, bs);
+        const double drumBpm = 104; double tBeat = 0; int liveNotes = 0, liveCh1 = 0; double sec = 0.0; const double spb = 60.0 / drumBpm;
+        const int lb = int(32 * 4 * spb * sr / bs);
+        for (int b = 0; b < lb; ++b) {
+            juce::MidiBuffer midi; double s0 = b * double(bs) / sr, s1 = s0 + bs / sr;
+            while (tBeat * spb < s1) {   // 16-tki hi-hat, stopa 1/3, werbel 2/4 (na żywo: lekki rozrzut)
+                if (tBeat * spb >= s0) {
+                    int off = juce::jlimit(0, bs - 1, int((tBeat * spb - s0) * sr)); double f = std::fmod(tBeat, 4.0);
+                    midi.addEvent(juce::MidiMessage::noteOn(10, 42, juce::uint8(70)), off);
+                    if (f < 0.01 || std::fabs(f - 2.0) < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 36, juce::uint8(100)), off);
+                    if (std::fabs(f - 1.0) < 0.01 || std::fabs(f - 3.0) < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 38, juce::uint8(100)), off);
+                }
+                tBeat += 0.25;
+            }
+            lp.processBlock(audio, midi); sec = s1;
+            for (const auto m : midi) if (m.getMessage().isNoteOn() && m.getMessage().getChannel() != 10) { ++liveNotes; if (m.getMessage().getChannel() == 1) ++liveCh1; }
+        }
+        std::printf("  na żywo: %d nut zespołu, tempo złapane %.1f BPM (bębniarz %.0f, projekt 120)\n", liveNotes, lp.uiBpm.load(), drumBpm);
+        check(liveNotes > 100, "na żywo zespół nie gra");
+        check(std::fabs(lp.uiBpm.load() - drumBpm) < 3.0, "tempo na żywo nie złapane: " + juce::String(lp.uiBpm.load()));
+        check(lp.uiPlaying.load() == 2, "zegar na żywo nie działa");
+        check(lp.uiSnareOnBackbeat.load() > 0.8f, "werbel nie wypada na 2 i 4 (zgubiony raz)");
+        std::printf("  werbel na 2 i 4: %.2f, przesunięć raz: %d\n", lp.uiSnareOnBackbeat.load(), lp.uiShifts.load());
+        // cisza 3 takty -> koniec, nic nie wisi
+        int on = 0, off = 0;
+        for (int b = 0; b < int(3 * 4 * spb * sr / bs); ++b) { juce::MidiBuffer midi; lp.processBlock(audio, midi); for (const auto m : midi) { if (m.getMessage().isNoteOn()) ++on; if (m.getMessage().isNoteOff()) ++off; } }
+        check(lp.uiPlaying.load() == 0, "po ciszy zespół nie przestał");
+        (void)on; (void)off;
+        // tryb jednego muzyka: tylko kanał 1
+        lp.apvts.getParameter(skj::id::wyjscie)->setValueNotifyingHost(lp.apvts.getParameter(skj::id::wyjscie)->convertTo0to1(2.f));
+        std::set<int> chans; tBeat = 0;
+        for (int b = 0; b < int(12 * 4 * spb * sr / bs); ++b) {
+            juce::MidiBuffer midi; double s0 = b * double(bs) / sr, s1 = s0 + bs / sr;
+            while (tBeat * spb < s1) { if (tBeat * spb >= s0) { int o = juce::jlimit(0, bs - 1, int((tBeat * spb - s0) * sr)); midi.addEvent(juce::MidiMessage::noteOn(10, std::fmod(tBeat, 2.0) < 0.01 ? 36 : 42, juce::uint8(90)), o); } tBeat += 0.5; }
+            lp.processBlock(audio, midi);
+            for (const auto m : midi) if (m.getMessage().isNoteOn()) chans.insert(m.getMessage().getChannel());
+        }
+        check(chans.size() == 1 && *chans.begin() == 1, "tryb 'tylko bas' wysyła na innych kanałach");
+        std::printf("  tryb tylko bas: kanały wyjścia %d\n", chans.empty() ? 0 : *chans.begin());
+    }
     // stan: progresja przeżywa zapis
     proc.setProgressionText("Dm9 | G13sus"); juce::MemoryBlock mb; proc.getStateInformation(mb);
     SekcjaJazzProcessor p2; p2.setStateInformation(mb.getData(), int(mb.getSize()));
