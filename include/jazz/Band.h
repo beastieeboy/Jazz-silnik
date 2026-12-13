@@ -5,18 +5,21 @@
 #include "Comping.h"
 #include "Bass.h"
 #include "Melody.h"
+#include "Guitar.h"
 
 namespace jazz {
 
 enum BassAuto : uint8_t { BASS_AUTO = 255 };
 
 struct BandConfig {
-    bool comping = true, bass = true, lead = true, answer = true;
+    bool comping = true, bass = true, lead = true, answer = true, guitar = true;
     Instrument compInst = I_RHODES, leadInst = I_SAX, answerInst = I_PIANO;
     int chComp = 1, chBass = 2, chLead = 3, chAnswer = 4;       // kanały MIDI 1..16 (w zdarzeniach 0-based: ch-1)
     uint8_t bassMode = BASS_AUTO;                               // albo BassMode
     float ornaments = 1.0f, leadDensity = 0.45f;
     uint32_t seed = 1;                                          // „Wariacja”
+    bool pianoLeads = true;                                     // pianista = centrum: antycypacje -> bas, dziury -> gitara
+    GuitarConfig gtr;                                           // kanał gitary w gtr.channel (0-based, domyślnie 5. kanał)
 };
 
 class Band {
@@ -33,6 +36,7 @@ public:
         lead_.init(lm, c.seed);
         MelodyConfig am = lm; am.inst = c.answerInst; am.channel = c.chAnswer - 1; am.role = ROLE_ANSWER; am.saxExpression = c.answerInst == I_SAX; am.velTrim = -4;
         ans_.init(am, c.seed + 101); answered_ = -1; rng_ = Rng(c.seed * 31u + 1);
+        gtr_.init(c.gtr, c.seed + 202);
     }
     bool setProgression(const char* s) { return prog.parse(s); }
     void drumNoteOn(double ppq, int note, int vel) { drums.noteOn(ppq, note, vel); }
@@ -55,24 +59,43 @@ public:
                 answered_ = key;
                 double end = b - 1.25;                         // zostaw miejsce na przebieg prowadzącego przed jego frazą
                 if (end - a >= 2.0 && rng_.chance(0.5f)) ans_.answer(a + 0.25, end, prog, &lead_);
+                else if (end - a >= 1.0) { gWinA_ = a + 0.25; gWinB_ = end; }   // pianista oddaje tę pauzę gitarze
             }
             leadBusy = leadBusy || ans_.busy(bar * 4.0, bar * 4.0 + 4.0);
         }
-        if (cfg_.comping) comp_.planBar(bar, bpm, cur, nxt, silent ? Rzadko : dens, dyn, leadBusy, sectionChange, r8, r16, out);
+        const int mark = out.n;
+        double push = -1;
+        if (cfg_.comping) { comp_.planBar(bar, bpm, cur, nxt, silent ? Rzadko : dens, dyn, leadBusy, sectionChange, r8, r16, out); if (cfg_.pianoLeads) push = comp_.anticAt(); }
         if (cfg_.bass) {
             BassMode m;
             if (cfg_.bassMode != BASS_AUTO) m = BassMode(cfg_.bassMode);
             else if (silent) m = BASS_PEDAL;
             else if (drums.isSwing()) m = dens == Rzadko ? BASS_TWO_FEEL : BASS_WALKING;
             else m = BASS_GROOVE;
-            bass_.planBar(bar, bpm, cur, nxt, m, dyn, drums.kickMask(bar - 2), sectionChange, r8, r16, out);
+            bass_.planBar(bar, bpm, cur, nxt, m, dyn, drums.kickMask(bar - 2), sectionChange, r8, r16, out, push);
         }
         if (cfg_.lead) lead_.emitBar(bar, bpm, r8, r16, out);
         if (cfg_.answer) ans_.emitBar(bar, bpm, r8, r16, out);
+        if (cfg_.guitar) {   // gitara słucha pianisty i saksu: gra w ich dziurach
+            uint16_t busy = 0;
+            for (int i = mark; i < out.n; ++i) {
+                const Event& e = out.e[i];
+                if (e.type != EV_NOTE || e.ch == cfg_.chBass - 1) continue;
+                double a = e.ppq - bar * 4.0, b = a + e.len;
+                if (b <= 0 || a >= 4.0) continue;
+                // akord pianisty: zajmuje tylko atak (+1 szesnastka); długa nuta saksu/odpowiedzi: pierwsza miara, potem gitara może dopowiedzieć pod nią
+                bool held = e.ch == cfg_.chComp - 1;
+                if (!held && e.len >= 1.5) b = std::min(b, a + 1.0);
+                int s0 = std::max(0, int(std::floor(a * 4.0 + 0.3))), s1 = held ? s0 + 1 : std::min(15, int(std::ceil(b * 4.0)) - 1);
+                for (int s = s0; s <= std::min(15, s1); ++s) busy |= uint16_t(1u << s);
+            }
+            bool invited = gWinB_ > bar * 4.0 + 0.5 && gWinA_ < bar * 4.0 + 3.5;
+            gtr_.planBar(bar, bpm, cur, nxt, busy, silent ? Rzadko : dens, dyn, drums.isSwing(), r8, r16, sectionChange, out, invited);
+        }
     }
     const Melodist& lead() const { return lead_; }
 private:
-    BandConfig cfg_; Comper comp_; Bassist bass_; Melodist lead_, ans_; int answered_ = -1; Rng rng_{1};
+    BandConfig cfg_; Comper comp_; Bassist bass_; Melodist lead_, ans_; Guitarist gtr_; double gWinA_ = -1, gWinB_ = -1; int answered_ = -1; Rng rng_{1};
 };
 
 } // namespace jazz

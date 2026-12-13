@@ -1,0 +1,102 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "jazz/jazz.h"
+
+// Sekcja Krzemowa Jazz: bębny MIDI na wejściu -> pianista (centrum zespołu) -> bas, saks, odpowiedzi fortepianu, gitara z Kontakta.
+// Wyjście MIDI: 1 Rhodes/fortepian comping, 2 bas, 3 saks, 4 fortepian odpowiedzi, 5 gitara (Session Guitarist Electric Neon, Melody).
+namespace skj {
+namespace id {
+    inline constexpr const char* wariacja = "wariacja";
+    inline constexpr const char* ozdobniki = "ozdobniki";
+    inline constexpr const char* gestoscSaksu = "gestoscSaksu";
+    inline constexpr const char* basTryb = "basTryb";
+    inline constexpr const char* comping = "comping";
+    inline constexpr const char* bas = "bas";
+    inline constexpr const char* saks = "saks";
+    inline constexpr const char* odpowiedzi = "odpowiedzi";
+    inline constexpr const char* gitara = "gitara";
+    inline constexpr const char* pianistaProwadzi = "pianistaProwadzi";
+    inline constexpr const char* gitaraRola = "gitaraRola";
+    inline constexpr const char* gitaraGestosc = "gitaraGestosc";
+    inline constexpr const char* miejscePiano = "miejscePiano";
+    inline constexpr const char* gitaraRejestr = "gitaraRejestr";
+    inline constexpr const char* gitaraNajnizsza = "gitaraNajnizsza";
+    inline constexpr const char* ksOpen = "ksOpen";
+    inline constexpr const char* ksMute = "ksMute";
+    inline constexpr const char* ksSlideIn = "ksSlideIn";
+    inline constexpr const char* ksSlideDown = "ksSlideDown";
+    inline constexpr const char* ksSlideUp = "ksSlideUp";
+    inline constexpr const char* zmianaSekcji = "zmianaSekcji";
+    inline constexpr const char* przepuscBebny = "przepuscBebny";
+}
+juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+struct Preset { const char* name; const char* prog; };
+inline constexpr Preset kPresets[] = {
+    {"Smooth a-moll (Rhodes)", "Am9 Fmaj7 | Am9 Fmaj7 | Am9 Fmaj7 | Am9 C6 | Gmaj7 | Fmaj7 | Gmaj7 G6 | C6"},
+    {"Swing F: ii-V-I", "Gm7 C7 | Fmaj7 | Am7b5 D7alt | Gm7 | Gm7 C7 | Am7 D7 | Gm7 C7 | Fmaj7"},
+    {"Smooth es-moll", "Ebm9 | Abm9 | Ebm9 | Abm9 | Bmaj7 | Bbm7 | Abm9 | Emaj7"},
+    {"Ballada C (I-vi-ii-V)", "Cmaj7 | Am9 | Dm9 | G13sus G7alt"},
+    {"Funk d-moll vamp", "Dm9 | Dm9 | Gm9 | A7alt"},
+    {"Blues jazzowy Bb", "Bb7 | Eb7 | Bb7 | Fm7 Bb7 | Eb7 | Eo7 | Bb7 G7alt | Cm7 F7 | Dm7 G7 | Cm7 F7 | Bb7 G7 | Cm7 F7"},
+};
+}
+
+class SekcjaJazzProcessor : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener {
+public:
+    SekcjaJazzProcessor();
+    ~SekcjaJazzProcessor() override;
+
+    void prepareToPlay(double sampleRate, int) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout& l) const override { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "Sekcja Krzemowa Jazz"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return true; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*, int) override;
+
+    // progresja (wątek UI): zapisuje i zleca przeładowanie w wątku audio
+    void setProgressionText(const juce::String& s);
+    juce::String getProgressionText() const;
+    static bool validateProgression(const juce::String& s, int* bars = nullptr);
+
+    juce::AudioProcessorValueTreeState apvts;
+
+    // status dla UI (atomiki)
+    std::atomic<float> uiSwing{0.5f}, uiBpm{0.f};
+    std::atomic<int> uiBar{-1}, uiDensity{0}, uiDrumHits{0}, uiPlaying{0}, uiBassPush{0};
+    std::atomic<int> uiChannelHits[5]{};
+
+private:
+    void parameterChanged(const juce::String& pid, float) override {
+        if (pid != skj::id::zmianaSekcji && pid != skj::id::przepuscBebny) configDirty.store(true);   // break nie resetuje zespołu
+    }
+    jazz::BandConfig buildConfig() const;
+    void flush(juce::MidiBuffer& midi, int offset);
+
+    jazz::Band band;
+    jazz::EventQueue<4096> queue;
+    jazz::EventBuffer<1024> planned;
+    int lastPlannedBar = -1000;
+    double lastPpqEnd = -1, dropBefore = -1e9;
+    bool wasPlaying = false, lastSection = false;
+    std::atomic<bool> configDirty{true}, progDirty{true};
+
+    juce::SpinLock progLock;
+    juce::String progText;              // chronione progLock
+    char progBuf[2048] = {0};           // kopia do parsowania w wątku audio
+    double sr = 48000.0;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SekcjaJazzProcessor)
+};

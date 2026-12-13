@@ -12,11 +12,14 @@ public:
     void init(int channel, uint32_t seed) { ch_ = channel; rng_ = Rng(seed * 104729u + 5); hum_.init(I_BAS, seed + 23); last_ = 40; barsSinceSkip_ = 0; }
 
     template <int Cap> void planBar(int bar, double bpm, const BarChords& cur, const BarChords& next, BassMode mode, float dyn,
-                                    uint16_t kickMask, bool layOut, double r8, double r16, EventBuffer<Cap>& out) {
+                                    uint16_t kickMask, bool layOut, double r8, double r16, EventBuffer<Cap>& out, double pushAt = -1) {
+        skip0_ = pushed_; pushed_ = false;
         bar0_ = bar * 4.0; bpm_ = bpm; r8_ = r8; r16_ = r16; base_ = 74 + int((dyn - 0.6f) * 20.f);
         if (layOut) { // fill: jedno uderzenie na 1 i cisza
             put(0, 1.0, rootNear(cur.a, last_), base_ + 6, out); return;
         }
+        // pianista antycypuje następny akord (np. na „i” czwórki) -> bas łapie to samo pchnięcie i trzyma przez kreskę
+        if (pushAt >= 2.5 && pushAt < 4.0 && (mode == BASS_GROOVE || mode == BASS_TWO_FEEL)) { pushed(cur, next, pushAt, kickMask, out); return; }
         switch (mode) {
             case BASS_WALKING: walking(cur, next, out); break;
             case BASS_TWO_FEEL: twoFeel(cur, next, out); break;
@@ -31,6 +34,7 @@ private:
     int fifthNear(const Chord& c, int ref) const { int r = rootNear(c, ref); int up = r + 7, dn = r - 5; if (up <= HI && (std::abs(up - ref) <= std::abs(dn - ref) || dn < LO)) return up; return dn; }
 
     template <int Cap> void put(double pos, double len, int pitch, int vel, EventBuffer<Cap>& out, int flags = 0) {
+        if (skip0_ && pos < 0.01) { skip0_ = false; return; }                 // „raz” już zagrany antycypacją z poprzedniego taktu
         double t = applySwing(pos, r8_, r16_);
         double st = bar0_ + t + msToBeats(hum_.nextMs(), bpm_);
         out.note(st, std::max(0.08, len * 0.92), std::clamp(pitch, LO, HI), (flags & 2) ? vel : hum_.clampVel(vel), ch_, I_BAS, flags);
@@ -66,6 +70,20 @@ private:
         if (appr) put(3.5, 0.45, approach(next.a, r), base_ - 4, out);
         (void)r;
     }
+    template <int Cap> void pushed(const BarChords& cur, const BarChords& next, double at, uint16_t kick, EventBuffer<Cap>& out) {
+        double pos[8] = {0}; int np = 0; pos[np++] = 0;
+        for (int s = 1; s < 16 && np < 5; ++s) if ((kick & (1u << s)) && s * 0.25 < at - 0.49) pos[np++] = s * 0.25;
+        if (cur.split && at > 2.0 && std::find(pos, pos + np, 2.0) == pos + np && np < 8) pos[np++] = 2.0;
+        std::sort(pos, pos + np);
+        for (int i = 0; i < np; ++i) {
+            double end = (i + 1 < np) ? pos[i + 1] : at;
+            const Chord& c = chordAt(cur, pos[i]);
+            int p = (i == 0 || pos[i] == 2.0 || rng_.chance(0.6f)) ? rootNear(c, last_) : fifthNear(c, last_);
+            put(pos[i], (end - pos[i]) * 0.92, p, base_ + (i == 0 ? 6 : 0), out);
+        }
+        put(at, 4.0 - at + 0.3, rootNear(next.a, last_), base_ + 4, out, 4);          // razem z pianistą, przez kreskę taktową
+        pushed_ = true;
+    }
     template <int Cap> void twoFeel(const BarChords& cur, const BarChords& next, EventBuffer<Cap>& out) {
         bool changes = !(next.a.root == cur.b.root && next.a.q == cur.b.q);
         put(0, 1.95, rootNear(cur.a, last_), base_ + 6, out);
@@ -99,7 +117,7 @@ private:
             if (sk) { put(2.5, 0.15, notes[b], rng_.range(kGhostVelLo, kGhostVelHi), out, 2); skip = false; barsSinceSkip_ = 0; }  // „skip” (martwa nuta na „i”)
         }
     }
-    int ch_ = 2; Rng rng_{1}; Humanizer hum_; int last_ = 40, base_ = 74, barsSinceSkip_ = 0; double bar0_ = 0, bpm_ = 120, r8_ = 0.5, r16_ = 0.5;
+    bool pushed_ = false, skip0_ = false; int ch_ = 2; Rng rng_{1}; Humanizer hum_; int last_ = 40, base_ = 74, barsSinceSkip_ = 0; double bar0_ = 0, bpm_ = 120, r8_ = 0.5, r16_ = 0.5;
 };
 
 } // namespace jazz

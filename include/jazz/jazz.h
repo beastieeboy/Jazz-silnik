@@ -6,5 +6,6 @@
 #include "Comping.h"
 #include "Bass.h"
 #include "Melody.h"
+#include "Guitar.h"
 #include "Band.h"
 #include "RealTime.h"

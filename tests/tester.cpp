@@ -40,6 +40,8 @@ int main(int argc, char** argv) {
     BandConfig sw = groove; sw.leadDensity = 0.55f;
     sc.push_back({"smooth_a-moll_80_straight", "Am9 Fmaj7 | Am9 Fmaj7 | Am9 Fmaj7 | Am9 C6 | Gmaj7 | Fmaj7 | Gmaj7 G6 | C6 | G6 Fmaj7 | G6 Am7 | G6 Fmaj7 | G6 Am7 | D7sus | Em7 | Cmaj7 | Em7", 80, false, 0.53, groove});
     sc.push_back({"smooth_es-moll_106_straight", "Ebm9 | Abm9 | Ebm9 | Abm9 | Bmaj7 | Bbm7 | Abm9 | Emaj7 | Ebm9 | Abm9 | Fm7b5 Bb7alt | Ebm9", 106, false, 0.52, groove});
+    BandConfig palm = groove; palm.gtr.role = GTR_MUTED_GROOVE; palm.gtr.density = 0.6f;
+    sc.push_back({"smooth_d-moll_96_palm_mute", "Dm9 | Gm9 | Dm9 | Bbmaj7 A7alt | Dm9 | Gm9 | Ebmaj7 | A7alt", 96, false, 0.53, palm});
     sc.push_back({"swing_F_140_iiVI", "Gm7 C7 | Fmaj7 | Am7b5 D7alt | Gm7 | Gm7 C7 | Am7 D7 | Gm7 C7 | Fmaj7 | Cm7 F7 | Bbmaj7 | Bbm7 Eb7 | Am7 D7alt | Gm7 | C7alt | Fmaj7 D7 | Gm7 C7", 140, true, 0.64, sw});
 
     for (auto& s : sc) {
@@ -140,15 +142,41 @@ int main(int argc, char** argv) {
                 CHECK(mx <= 24.0, "inst %d: odchyłka timingu %.1f ms (ppq %.3f)", inst, mx, worst);
                 if (seed == 1) std::printf("  inst %d: %d nut, feel %.1f ms, max odchyłka %.1f ms\n", inst, n, mean, mx);
             }
+            // gitara (Kontakt Electric Neon Melody): zakres, keyswitche, mono bez przypadkowych hammer-onów, gra w dziurach pianisty
+            {
+                std::vector<Event> g, ks; for (auto& e : by[I_COUNT]) ((e.flags & 16) ? ks : g).push_back(e);
+                auto byT = [](const Event& a, const Event& b) { return a.ppq < b.ppq; };
+                std::sort(g.begin(), g.end(), byT); std::sort(ks.begin(), ks.end(), byT);
+                for (auto& e : g) CHECK(e.data1 >= 48 && e.data1 <= 84, "gitara poza zakresem (keyswitche 36-47!): %d", e.data1);
+                for (auto& e : ks) CHECK(e.data1 == 36 || e.data1 == 37 || e.data1 == 44 || e.data1 == 45 || e.data1 == 47, "zły keyswitch gitary %d", e.data1);
+                CHECK(g.empty() || (!ks.empty() && ks[0].ppq < g[0].ppq), "brak artykulacji przed pierwszą nutą gitary");
+                int badOverlap = 0, hammers = 0;
+                for (size_t i = 1; i < g.size(); ++i) if (g[i].ppq < g[i - 1].ppq + g[i - 1].len) {
+                    ++hammers; if (std::abs(g[i].data1 - g[i - 1].data1) > 3 || g[i].data2 >= g[i - 1].data2) { ++badOverlap; std::printf("    nakladka %.3f %d v%d len %.3f -> %.3f %d v%d\n", g[i-1].ppq, g[i-1].data1, g[i-1].data2, g[i-1].len, g[i].ppq, g[i].data1, g[i].data2); } }
+                CHECK(badOverlap == 0, "gitara: %d nakładek, które nie są poprawnym hammer-onem", badOverlap);
+                std::vector<double> compOn; for (auto& e : by[I_RHODES]) if (compOn.empty() || e.ppq - compOn.back() > 0.1) compOn.push_back(e.ppq);
+                int clash = 0; for (auto& e : g) for (double c : compOn) if (std::fabs(c - e.ppq) < 0.12) { ++clash; break; }
+                double cr = g.empty() ? 0 : double(clash) / g.size();
+                CHECK(cr <= 0.15, "gitara wchodzi na atak pianisty: %.2f", cr);
+                CHECK(g.size() >= size_t(BARS / 4), "gitara prawie nie gra: %zu nut", g.size());
+                if (seed == 1) std::printf("  gitara: %zu nut, %zu keyswitchy, %d hammer-on, na ataku pianisty %.2f\n", g.size(), ks.size(), hammers, cr);
+            }
+            // bas: pchnięcia razem z pianistą i bez nakładania nut
+            {
+                auto v = by[I_BAS]; std::sort(v.begin(), v.end(), [](const Event& a, const Event& b) { return a.ppq < b.ppq; });
+                int ov = 0, push = 0; for (size_t i = 0; i < v.size(); ++i) { if (v[i].flags & 4) ++push; if (i && !(v[i].flags & 2) && v[i].ppq < v[i - 1].ppq + v[i - 1].len - 0.15) { ++ov; std::printf("    bas %.3f len %.3f f%d -> %.3f f%d\n", v[i-1].ppq, v[i-1].len, v[i-1].flags, v[i].ppq, v[i].flags); } }
+                CHECK(ov == 0, "bas: %d nakładających się nut", ov);
+                if (seed == 1) std::printf("  bas: %d pchnięć razem z antycypacją pianisty\n", push);
+            }
             // velocity
             for (int inst : {I_BAS, I_RHODES, I_SAX}) for (auto& e : by[inst]) if (!(e.flags & 3)) CHECK(e.data2 >= kFeel[inst].vlo - 8 && e.data2 <= kFeel[inst].vhi, "inst %d velocity %d", inst, e.data2);
             // ---- MIDI do odsłuchu (ziarno 1) ----
             if (seed == 1) {
-                const int TPQ = 960; std::vector<SmfTrack> tr(5);
+                const int TPQ = 960; std::vector<SmfTrack> tr(6); tr[5].name = "Gitara (Kontakt Electric Neon)";
                 tr[0].name = "Bebny (syntetyczne)"; tr[1].name = "Rhodes comping"; tr[2].name = "Bas"; tr[3].name = "Saksofon tenor"; tr[4].name = "Fortepian odpowiedzi";
                 for (auto& h : drum) { long t = long(h.ppq * TPQ); tr[0].ev.push_back({t, 1, {0x99, (unsigned char)h.note, (unsigned char)h.vel}}); tr[0].ev.push_back({t + 60, 0, {0x89, (unsigned char)h.note, 0}}); }
                 for (auto& e : all) {
-                    int ti = e.inst == I_RHODES ? 1 : e.inst == I_BAS ? 2 : e.inst == I_SAX ? 3 : 4; long t = std::max(0L, long(e.ppq * TPQ));
+                    int ti = e.inst == I_RHODES ? 1 : e.inst == I_BAS ? 2 : e.inst == I_SAX ? 3 : e.inst == I_COUNT ? 5 : 4; long t = std::max(0L, long(e.ppq * TPQ));
                     if (e.type == EV_NOTE) { tr[ti].ev.push_back({t, 1, {(unsigned char)(0x90 | e.ch), e.data1, e.data2}}); tr[ti].ev.push_back({t + std::max(1L, long(e.len * TPQ)), 0, {(unsigned char)(0x80 | e.ch), e.data1, 0}}); }
                     else if (e.type == EV_CC) tr[ti].ev.push_back({t, 0, {(unsigned char)(0xB0 | e.ch), e.data1, e.data2}});
                     else { int v = e.bend + 8192; tr[ti].ev.push_back({t, 0, {(unsigned char)(0xE0 | e.ch), (unsigned char)(v & 0x7F), (unsigned char)(v >> 7)}}); }

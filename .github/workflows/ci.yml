@@ -18,3 +18,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-latest'
         with: { name: demo-midi, path: build/*.mid }
+  wtyczka:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Sekcja Krzemowa Jazz (VST3/AU) + test
+        run: |
+          cd plugin
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release -j4
+          build/SKJ_PluginTest_artefacts/Release/SKJ_PluginTest ui.png
+          cd build/SekcjaKrzemowaJazz_artefacts/Release && ditto -c -k --keepParent "VST3/Sekcja Krzemowa Jazz.vst3" ../../../SekcjaKrzemowaJazz-macOS-VST3.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: sekcja-krzemowa-jazz-macos, path: "plugin/SekcjaKrzemowaJazz-macOS-VST3.zip\nplugin/ui.png" }

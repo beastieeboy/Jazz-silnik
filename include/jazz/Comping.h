@@ -44,7 +44,7 @@ public:
     // layOut: fill/break – tylko akcent na 1 albo nic.
     template <int Cap> void planBar(int bar, double bpm, const BarChords& cur, const BarChords& next, Density dens, float dyn,
                                     bool melodyActive, bool layOut, double r8, double r16, EventBuffer<Cap>& out) {
-        double bar0 = bar * 4.0;
+        double bar0 = bar * 4.0; anticAt_ = -1;
         if (layOut) { tied_ = false; prevOff_ = false; return; }
         // 1. wybór komórki z odrzuceniem „reggae”
         const Cell* cells = kCells[dens]; int nc = kNumCells[dens];
@@ -82,16 +82,17 @@ public:
             }
             lastOnset_[i] = hits[i].start;
         }
-        tied_ = antic;
+        tied_ = antic; if (antic && nh) anticAt_ = hits[nh - 1].start;
         prevOff_ = nh ? isOffbeat(hits[nh - 1].start) : false;
     }
     bool tiedIntoNext() const { return tied_; }
+    double anticAt() const { return anticAt_; }   // gdzie w ostatnim takcie pianista złapał następny akord (-1: nie)
 private:
     static bool sameChord(const Chord& a, const Chord& b) { return a.root == b.root && a.q == b.q; }
     static bool hasHitAfter(const Hit* h, int n, float t) { for (int i = 0; i < n; ++i) if (h[i].start >= t) return true; return false; }
     CompingConfig cfg_; Rng rng_{1}; Humanizer hum_;
     Voicing prev_; bool hasPrev_ = false, tied_ = false, prevOff_ = false, forceSwap_ = false; int lastAB_ = 0, barsSinceSwap_ = 0;
-    float lastOnset_[4]{};
+    float lastOnset_[4]{}; double anticAt_ = -1;
 };
 
 } // namespace jazz

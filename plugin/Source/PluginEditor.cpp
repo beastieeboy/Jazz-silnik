@@ -1,0 +1,226 @@
+#include "PluginEditor.h"
+using namespace skj;
+namespace T = skj::theme;
+
+// ---------------- LookAndFeel ----------------
+SkjLook::SkjLook() {
+    setColour(juce::Slider::textBoxTextColourId, T::text); setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour(juce::Slider::textBoxBackgroundColourId, T::panel2);
+    setColour(juce::Label::textColourId, T::text);
+    setColour(juce::ComboBox::backgroundColourId, T::panel2); setColour(juce::ComboBox::textColourId, T::text); setColour(juce::ComboBox::outlineColourId, T::line);
+    setColour(juce::ComboBox::arrowColourId, T::teal);
+    setColour(juce::PopupMenu::backgroundColourId, T::panel); setColour(juce::PopupMenu::textColourId, T::text); setColour(juce::PopupMenu::highlightedBackgroundColourId, T::panel2);
+    setColour(juce::PopupMenu::highlightedTextColourId, T::teal);
+    setColour(juce::TextEditor::backgroundColourId, T::bg); setColour(juce::TextEditor::textColourId, T::amber); setColour(juce::TextEditor::outlineColourId, T::line);
+    setColour(juce::TextEditor::focusedOutlineColourId, T::teal); setColour(juce::CaretComponent::caretColourId, T::teal);
+    setColour(juce::TextButton::buttonColourId, T::panel2); setColour(juce::TextButton::buttonOnColourId, T::pink);
+    setColour(juce::TextButton::textColourOffId, T::text); setColour(juce::TextButton::textColourOnId, T::bg);
+}
+void SkjLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider& s) {
+    auto r = juce::Rectangle<float>(float(x), float(y), float(w), float(h)).reduced(6.f);
+    float d = std::min(r.getWidth(), r.getHeight()); r = r.withSizeKeepingCentre(d, d);
+    auto c = s.findColour(juce::Slider::rotarySliderFillColourId); float ang = a0 + pos * (a1 - a0), cx = r.getCentreX(), cy = r.getCentreY(), rad = d * 0.5f;
+    juce::Path bgArc; bgArc.addCentredArc(cx, cy, rad - 3, rad - 3, 0, a0, a1, true);
+    g.setColour(T::line); g.strokePath(bgArc, juce::PathStrokeType(4.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    juce::Path arc; arc.addCentredArc(cx, cy, rad - 3, rad - 3, 0, a0, ang, true);
+    g.setColour(c.withAlpha(0.25f)); g.strokePath(arc, juce::PathStrokeType(9.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour(c); g.strokePath(arc, juce::PathStrokeType(4.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour(T::panel2); g.fillEllipse(r.reduced(10.f));
+    juce::Point<float> tip(cx + (rad - 14) * std::sin(ang), cy - (rad - 14) * std::cos(ang));
+    g.setColour(T::text); g.drawLine(cx + (rad * 0.25f) * std::sin(ang), cy - (rad * 0.25f) * std::cos(ang), tip.x, tip.y, 2.5f);
+}
+void SkjLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool hl, bool) {
+    auto r = b.getLocalBounds().toFloat().reduced(1.f); bool on = b.getToggleState();
+    auto c = b.findColour(juce::ToggleButton::tickColourId);
+    g.setColour(on ? c.withAlpha(0.16f) : T::panel2); g.fillRoundedRectangle(r, 6.f);
+    g.setColour(on ? c : (hl ? T::dim : T::line)); g.drawRoundedRectangle(r, 6.f, 1.2f);
+    auto dot = r.removeFromLeft(r.getHeight()).reduced(r.getHeight() * 0.32f);
+    g.setColour(on ? c : T::line); g.fillEllipse(dot);
+    g.setColour(on ? T::text : T::dim); g.setFont(juce::FontOptions(13.f, juce::Font::bold)); g.drawText(b.getButtonText(), r.reduced(2, 0), juce::Justification::centredLeft);
+}
+void SkjLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour&, bool hl, bool down) {
+    auto r = b.getLocalBounds().toFloat().reduced(1.f); bool on = b.getToggleState() || down;
+    g.setColour(on ? T::pink : (hl ? T::panel2.brighter(0.15f) : T::panel2)); g.fillRoundedRectangle(r, 6.f);
+    g.setColour(on ? T::pink : T::line); g.drawRoundedRectangle(r, 6.f, 1.2f);
+}
+void SkjLook::drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox&) {
+    auto r = juce::Rectangle<float>(0, 0, float(w), float(h)).reduced(1.f);
+    g.setColour(T::panel2); g.fillRoundedRectangle(r, 6.f); g.setColour(T::line); g.drawRoundedRectangle(r, 6.f, 1.2f);
+    juce::Path p; float ax = w - 16.f, ay = h * 0.5f; p.addTriangle(ax - 5, ay - 3, ax + 5, ay - 3, ax, ay + 4); g.setColour(T::teal); g.fillPath(p);
+}
+
+// ---------------- Edytor ----------------
+static const char* kMembersRaw[5] = {"PIANISTA", "BAS", "SAKSOFON", "FORTEPIAN", "GITARA"};
+static const char* kMemberSubRaw[5] = {"comping · kanał 1", "kanał 2", "kanał 3 · CC11, CC1, bend", "odpowiedzi · kanał 4", "Kontakt Neon · kanał 5"};
+static juce::Colour memberColour(int i) { const juce::Colour c[5] = {T::teal, T::violet, T::amber, T::blue, T::pink}; return c[i]; }
+
+void SekcjaJazzEditor::setupKnob(Knob& k, const char* pid, const juce::String& label, juce::Colour c) {
+    k.s.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag); k.s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 18);
+    k.s.setColour(juce::Slider::rotarySliderFillColourId, c); addAndMakeVisible(k.s);
+    k.l.setText(label, juce::dontSendNotification); k.l.setJustificationType(juce::Justification::centred); k.l.setFont(juce::FontOptions(12.f, juce::Font::bold));
+    k.l.setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(k.l);
+    k.a = std::make_unique<SA>(proc.apvts, pid, k.s);
+}
+void SekcjaJazzEditor::setupNum(Num& k, const char* pid, const juce::String& label) {
+    k.s.setSliderStyle(juce::Slider::IncDecButtons); k.s.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 74, 22);
+    k.s.setColour(juce::TextButton::buttonColourId, T::panel2); addAndMakeVisible(k.s);
+    k.l.setText(label, juce::dontSendNotification); k.l.setFont(juce::FontOptions(12.f)); k.l.setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(k.l);
+    k.a = std::make_unique<SA>(proc.apvts, pid, k.s);
+}
+
+SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEditor(p), proc(p) {
+    setLookAndFeel(&look);
+    setupKnob(wariacja, id::wariacja, "WARIACJA", T::teal);
+    setupKnob(ozdobniki, id::ozdobniki, "OZDOBNIKI", T::amber);
+    setupKnob(gestSaks, id::gestoscSaksu, juce::String(juce::CharPointer_UTF8("GĘST. SAKSU")), T::amber);
+    setupKnob(gestGit, id::gitaraGestosc, juce::String(juce::CharPointer_UTF8("GĘST. GITARY")), T::pink);
+    setupKnob(miejsce, id::miejscePiano, "MIEJSCE DLA PIANO", T::teal);
+    setupNum(ksOpen, id::ksOpen, "open"); setupNum(ksMute, id::ksMute, "palm mute"); setupNum(ksSlideIn, id::ksSlideIn, "slajd do nuty (trzymany)");
+    setupNum(ksDown, id::ksSlideDown, juce::String(juce::CharPointer_UTF8("zjazd w dół"))); setupNum(ksUp, id::ksSlideUp, juce::String(juce::CharPointer_UTF8("zjazd w górę")));
+    setupNum(gNajnizsza, id::gitaraNajnizsza, juce::String(juce::CharPointer_UTF8("najniższa nuta"))); setupNum(gRejestr, id::gitaraRejestr, juce::String(juce::CharPointer_UTF8("środek rejestru")));
+
+    juce::ToggleButton* tg[] = {&tComp, &tBas, &tSaks, &tOdp, &tGit};
+    for (int i = 0; i < 5; ++i) { tg[i]->setColour(juce::ToggleButton::tickColourId, memberColour(i)); addAndMakeVisible(*tg[i]); }
+    tProw.setColour(juce::ToggleButton::tickColourId, T::teal); tPass.setColour(juce::ToggleButton::tickColourId, T::dim);
+    addAndMakeVisible(tProw); addAndMakeVisible(tPass);
+    aComp = std::make_unique<BA>(proc.apvts, id::comping, tComp); aBas = std::make_unique<BA>(proc.apvts, id::bas, tBas);
+    aSaks = std::make_unique<BA>(proc.apvts, id::saks, tSaks); aOdp = std::make_unique<BA>(proc.apvts, id::odpowiedzi, tOdp);
+    aGit = std::make_unique<BA>(proc.apvts, id::gitara, tGit); aProw = std::make_unique<BA>(proc.apvts, id::pianistaProwadzi, tProw);
+    aPass = std::make_unique<BA>(proc.apvts, id::przepuscBebny, tPass);
+    bSection.setClickingTogglesState(true); addAndMakeVisible(bSection);
+    aSection = std::make_unique<BA>(proc.apvts, id::zmianaSekcji, bSection);
+
+    for (auto* c : {&cBas, &cRola}) addAndMakeVisible(*c);
+    cBas.addItemList(dynamic_cast<juce::AudioParameterChoice*>(proc.apvts.getParameter(id::basTryb))->choices, 1);
+    cRola.addItemList(dynamic_cast<juce::AudioParameterChoice*>(proc.apvts.getParameter(id::gitaraRola))->choices, 1);
+    aBasTryb = std::make_unique<CA>(proc.apvts, id::basTryb, cBas); aRola = std::make_unique<CA>(proc.apvts, id::gitaraRola, cRola);
+    for (auto* l : {&lBas, &lRola}) { l->setFont(juce::FontOptions(12.f, juce::Font::bold)); l->setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(*l); }
+    lBas.setText("TRYB BASU", juce::dontSendNotification); lRola.setText("ROLA GITARY", juce::dontSendNotification);
+
+    cPreset.setTextWhenNothingSelected("Gotowe progresje...");
+    for (int i = 0; i < int(std::size(kPresets)); ++i) cPreset.addItem(kPresets[i].name, i + 1);
+    cPreset.onChange = [this] { int i = cPreset.getSelectedId() - 1; if (i >= 0) { progEdit.setText(kPresets[i].prog, false); applyProgression(); } };
+    addAndMakeVisible(cPreset);
+    progEdit.setMultiLine(false); progEdit.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 15.f, juce::Font::plain));
+    progEdit.setText(proc.getProgressionText(), false); progEdit.onReturnKey = [this] { applyProgression(); };
+    progEdit.onTextChange = [this] { int bars = 0; bool ok = SekcjaJazzProcessor::validateProgression(progEdit.getText(), &bars);
+        progStatus.setText(ok ? juce::String(bars) + juce::String(juce::CharPointer_UTF8(" taktów · Enter lub Zastosuj")) : juce::String(juce::CharPointer_UTF8("Nie rozumiem akordów")), juce::dontSendNotification);
+        progStatus.setColour(juce::Label::textColourId, ok ? T::dim : T::red); };
+    addAndMakeVisible(progEdit);
+    bApply.onClick = [this] { applyProgression(); }; addAndMakeVisible(bApply);
+    progStatus.setFont(juce::FontOptions(12.f)); progStatus.setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(progStatus);
+    { int bars = 0; SekcjaJazzProcessor::validateProgression(proc.getProgressionText(), &bars); progStatus.setText(juce::String(bars) + juce::String(juce::CharPointer_UTF8(" taktów w pętli")), juce::dontSendNotification); }
+
+    setSize(900, 600);
+    startTimerHz(30);
+}
+SekcjaJazzEditor::~SekcjaJazzEditor() { setLookAndFeel(nullptr); }
+
+void SekcjaJazzEditor::applyProgression() {
+    int bars = 0;
+    if (SekcjaJazzProcessor::validateProgression(progEdit.getText(), &bars)) {
+        proc.setProgressionText(progEdit.getText());
+        progStatus.setText("Zastosowano: " + juce::String(bars) + juce::String(juce::CharPointer_UTF8(" taktów w pętli")), juce::dontSendNotification); progStatus.setColour(juce::Label::textColourId, T::teal);
+    }
+}
+
+void SekcjaJazzEditor::timerCallback() {
+    bool changed = false;
+    for (int i = 0; i < 5; ++i) { int h = proc.uiChannelHits[i].load(); if (h != lastHits[i]) { glow[i] = 1.f; lastHits[i] = h; } glow[i] *= 0.88f; changed = true; }
+    int d = proc.uiDrumHits.load(); if (d != lastDrum) { drumGlow = 1.f; lastDrum = d; } drumGlow *= 0.85f;
+    if (changed) repaint(rHeader.getUnion(rBand));
+}
+
+void SekcjaJazzEditor::paint(juce::Graphics& g) {
+    g.fillAll(T::bg);
+    auto panelAt = [&](juce::Rectangle<int> r, const juce::String& title, juce::Colour c) {
+        g.setColour(T::panel); g.fillRoundedRectangle(r.toFloat(), 10.f); g.setColour(T::line); g.drawRoundedRectangle(r.toFloat().reduced(0.5f), 10.f, 1.f);
+        g.setColour(c); g.setFont(juce::FontOptions(11.f, juce::Font::bold)); g.drawText(title, r.reduced(14, 8).removeFromTop(14), juce::Justification::centredLeft);
+    };
+    // nagłówek
+    {
+        auto r = rHeader;
+        juce::ColourGradient gr(T::teal, float(r.getX()), 0, T::pink, float(r.getX() + 330), 0, false); gr.addColour(0.5, T::violet);
+        g.setGradientFill(gr); g.fillRoundedRectangle(float(r.getX()), float(r.getBottom() - 3), 330.f, 3.f, 1.5f);
+        g.setColour(T::teal); g.setFont(juce::FontOptions(24.f, juce::Font::bold)); g.drawText("SEKCJA KRZEMOWA", r.removeFromLeft(236), juce::Justification::centredLeft);
+        g.setColour(T::text); g.setFont(juce::FontOptions(24.f)); g.drawText("JAZZ", r.removeFromLeft(80), juce::Justification::centredLeft);
+        bool pl = proc.uiPlaying.load() != 0; float sw = proc.uiSwing.load();
+        static const char* dnRaw[3] = {"rzadko", "średnio", "gęsto"};
+        juce::String st = pl ? juce::String(proc.uiBpm.load(), 1) + juce::String(juce::CharPointer_UTF8(" BPM  ·  ")) + (sw > 0.52f ? "swing " + juce::String(juce::roundToInt(sw * 100)) + "%" : juce::String("straight"))
+                               + juce::String(juce::CharPointer_UTF8("  ·  bębny ")) + juce::String::fromUTF8(dnRaw[juce::jlimit(0, 2, proc.uiDensity.load())]) + juce::String(juce::CharPointer_UTF8("  ·  takt ")) + juce::String(proc.uiBar.load() + 1)
+                             : juce::String(juce::CharPointer_UTF8("Czekam na Play w REAPER-ze  ·  bębny MIDI na wejście ścieżki"));
+        g.setColour(pl ? T::text : T::dim); g.setFont(juce::FontOptions(13.f)); g.drawText(st, r.withTrimmedRight(4), juce::Justification::centredRight);
+    }
+    // zespół: bębny -> pianista -> reszta
+    panelAt(rBand, juce::String(juce::CharPointer_UTF8("PRZEPŁYW:  BĘBNY MIDI  →  PIANISTA  →  BAS · SAKSOFON · GITARA  (fortepian odpowiada saksowi)")), T::dim);
+    {
+        auto r = rBand.reduced(14, 0).withTrimmedTop(30).withTrimmedBottom(52);
+        int cw = (r.getWidth() - 6 * 10) / 6;
+        auto card = [&](juce::Rectangle<int> c, const juce::String& name, const juce::String& sub, juce::Colour col, float gl) {
+            g.setColour(T::panel2); g.fillRoundedRectangle(c.toFloat(), 8.f);
+            g.setColour(col.withAlpha(0.15f + 0.6f * gl)); g.drawRoundedRectangle(c.toFloat().reduced(0.5f), 8.f, 1.5f + 2.f * gl);
+            g.setColour(col.withAlpha(0.35f + 0.65f * gl)); g.fillEllipse(float(c.getX() + 12), float(c.getY() + 14), 10.f, 10.f);
+            g.setColour(T::text); g.setFont(juce::FontOptions(13.f, juce::Font::bold)); g.drawText(name, c.withTrimmedLeft(30).withTrimmedTop(8).removeFromTop(22), juce::Justification::centredLeft);
+            g.setColour(T::dim); g.setFont(juce::FontOptions(11.f)); g.drawFittedText(sub, c.reduced(10, 6).withTrimmedTop(28), juce::Justification::topLeft, 2);
+        };
+        auto c0 = r.removeFromLeft(cw); card(c0, juce::String(juce::CharPointer_UTF8("BĘBNY")), juce::String(juce::CharPointer_UTF8("wejście MIDI · analiza swingu, gęstości, stopy")), T::dim.brighter(0.4f), drumGlow);
+        r.removeFromLeft(10);
+        for (int i = 0; i < 5; ++i) {
+            auto c = r.removeFromLeft(cw); r.removeFromLeft(10);
+            int src = i == 0 ? 0 : (i == 1 ? 1 : (i == 2 ? 2 : (i == 3 ? 3 : 4)));
+            card(c, juce::String::fromUTF8(kMembersRaw[src]), juce::String::fromUTF8(kMemberSubRaw[src]), memberColour(src), glow[src]);
+        }
+        g.setColour(T::teal.withAlpha(0.5f)); g.drawArrow(juce::Line<float>(float(c0.getRight() + 1), float(c0.getCentreY()), float(c0.getRight() + 9), float(c0.getCentreY())), 1.5f, 6.f, 6.f);
+    }
+    panelAt(rProg, juce::String(juce::CharPointer_UTF8("HARMONIA  ·  '|' dzieli takty, dwa akordy w takcie = po pół  ·  pętla")), T::amber);
+    panelAt(rKnobs, juce::String(juce::CharPointer_UTF8("ZESPÓŁ")), T::teal);
+    panelAt(rKontakt, juce::String(juce::CharPointer_UTF8("GITARA Z KONTAKTA  ·  SESSION GUITARIST ELECTRIC NEON (MELODY)")), T::pink);
+    {
+        auto r = rKontakt.reduced(14, 0); r = r.withTop(r.getBottom() - 46);
+        g.setColour(T::dim); g.setFont(juce::FontOptions(11.f));
+        g.drawFittedText(juce::String(juce::CharPointer_UTF8("Nuty melodii zawsze ≥ 48: klawisze 40–43 (E1–G1) włączają patterny. Nakładka + cichsza nuta = hammer-on, więc zwykłe nuty się nie nakładają. "
+                         "Pitch bend w Kontakcie ±2, vibrato = kółko modulacji. Wyłącz w instrumencie Humanize i Doubling, jeśli gra „pływa”.")), r, juce::Justification::topLeft, 3);
+    }
+}
+
+void SekcjaJazzEditor::resized() {
+    auto r = getLocalBounds().reduced(14);
+    rHeader = r.removeFromTop(40); r.removeFromTop(8);
+    rBand = r.removeFromTop(150); r.removeFromTop(10);
+    {   // przełączniki członków pod kartami
+        auto t = rBand.reduced(14, 0); t = t.withTop(t.getBottom() - 44).withHeight(30);
+        int cw = (t.getWidth() - 6 * 10) / 6; t.removeFromLeft(cw + 10);
+        juce::ToggleButton* tg[] = {&tComp, &tBas, &tSaks, &tOdp, &tGit};
+        for (auto* b : tg) { b->setBounds(t.removeFromLeft(cw)); t.removeFromLeft(10); }
+    }
+    rProg = r.removeFromTop(78); r.removeFromTop(10);
+    {
+        auto p = rProg.reduced(14, 0).withTrimmedTop(26).withTrimmedBottom(8);
+        auto top = p.removeFromTop(30);
+        cPreset.setBounds(top.removeFromLeft(210)); top.removeFromLeft(8);
+        bApply.setBounds(top.removeFromRight(96)); top.removeFromRight(8);
+        progEdit.setBounds(top);
+        progStatus.setBounds(p.withTrimmedLeft(218));
+    }
+    auto bottom = r;
+    rKnobs = bottom.removeFromLeft(int(bottom.getWidth() * 0.56f)); bottom.removeFromLeft(10); rKontakt = bottom;
+    {
+        auto k = rKnobs.reduced(12, 0).withTrimmedTop(26).withTrimmedBottom(10);
+        auto row = k.removeFromTop(112); int kw = row.getWidth() / 5;
+        Knob* ks[] = {&wariacja, &ozdobniki, &gestSaks, &gestGit, &miejsce};
+        for (auto* kn : ks) { auto c = row.removeFromLeft(kw); kn->l.setBounds(c.removeFromTop(16)); kn->s.setBounds(c); }
+        k.removeFromTop(6);
+        auto r2 = k.removeFromTop(44); int w3 = (r2.getWidth() - 16) / 3;
+        auto c1 = r2.removeFromLeft(w3); lBas.setBounds(c1.removeFromTop(16)); cBas.setBounds(c1.removeFromTop(26)); r2.removeFromLeft(8);
+        auto c2 = r2.removeFromLeft(w3); lRola.setBounds(c2.removeFromTop(16)); cRola.setBounds(c2.removeFromTop(26)); r2.removeFromLeft(8);
+        bSection.setBounds(r2.withTrimmedTop(16).withHeight(26));
+        k.removeFromTop(8);
+        auto r3 = k.removeFromTop(28); tProw.setBounds(r3.removeFromLeft(r3.getWidth() / 2 - 4)); r3.removeFromLeft(8); tPass.setBounds(r3);
+    }
+    {
+        auto k = rKontakt.reduced(14, 0).withTrimmedTop(28).withTrimmedBottom(52);
+        Num* ns[] = {&ksOpen, &ksMute, &ksSlideIn, &ksDown, &ksUp, &gNajnizsza, &gRejestr};
+        int h = k.getHeight() / 7;
+        for (auto* n : ns) { auto row = k.removeFromTop(h).reduced(0, 2); n->s.setBounds(row.removeFromRight(150)); n->l.setBounds(row); }
+    }
+}

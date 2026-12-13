@@ -1,3 +1,5 @@
 build/
 *.mid
 __pycache__/
+plugin/build/
+plugin/JUCE/
