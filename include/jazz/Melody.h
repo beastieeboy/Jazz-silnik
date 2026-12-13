@@ -14,7 +14,28 @@ struct MelodyConfig {
     float density = 0.5f;     // 0..1: ile nut (smooth jazz 0.3–0.5)
     bool saxExpression = true; // scoop (pitch bend ±2 półtony w instrumencie!), vibrato CC1, oddech CC11
     int velTrim = -6;         // saks ~3 dB ciszej niż „wydaje się dobrze” (skill §9)
+    bool reactive = false;    // krótkie zagrywki z zestawu, długie czekanie: wchodzi, gdy bębny „zawołają” (cue)
 };
+
+// Zestaw zagrywek: element = {długość w miarach, rodzaj, krok}. Rodzaje: A = następny dźwięk akordu (krok +/-),
+// S = krok po skali, C = chromatycznie (półtony), R = pauza. Ostatnia nuta zawsze ląduje na dźwięku akordu.
+struct LickEl { float d; char kind; int8_t k; };
+struct Lick { LickEl e[9]; int n; float energy; };   // energy: 0 spokojna .. 1 gęsta
+inline constexpr Lick kLicks[] = {
+    {{{0.5f,'A',0},{0.5f,'A',1},{0.5f,'A',1},{0.5f,'A',1},{1.5f,'S',1}}, 5, 0.5f},                       // arpeggio w górę do 9
+    {{{0.25f,'S',0},{0.25f,'S',-1},{0.25f,'S',-1},{0.25f,'S',-1},{0.25f,'S',-1},{0.25f,'S',-1},{1.5f,'A',0}}, 7, 0.9f},   // przebieg w dół
+    {{{0.5f,'S',1},{0.5f,'S',-2},{0.5f,'C',1},{1.5f,'A',0}}, 4, 0.4f},                                    // okrążenie celu
+    {{{0.5f,'C',-1},{0.5f,'C',1},{1.0f,'A',-1},{0.5f,'R',0},{1.0f,'A',0}}, 5, 0.3f},                      // bluesowe „pół tonu pod tercją”
+    {{{0.5f,'A',0},{1.5f,'S',-1}}, 2, 0.1f},                                                              // krótkie „du-dat”
+    {{{0.25f,'S',0},{0.25f,'S',1},{0.5f,'S',-1},{1.5f,'S',-1}}, 4, 0.6f},                                 // obrót szesnastkowy
+    {{{0.5f,'S',0},{0.5f,'S',1},{1.0f,'S',1},{0.5f,'S',-2},{0.5f,'S',1},{1.5f,'A',0}}, 6, 0.6f},          // sekwencja o krok niżej
+    {{{0.5f,'R',0},{0.5f,'A',0},{0.5f,'R',0},{0.5f,'A',0},{1.0f,'S',1},{1.0f,'A',0}}, 6, 0.3f},           // rytmiczne powtórzenie z „i”
+    {{{1.5f,'A',1},{0.5f,'C',-1},{2.0f,'A',0}}, 3, 0.0f},                                                 // długi dźwięk i opadnięcie
+    {{{0.25f,'C',-1},{0.25f,'S',1},{0.5f,'A',1},{0.5f,'A',1},{0.25f,'S',-1},{0.25f,'S',-1},{1.5f,'A',0}}, 7, 1.0f},     // bebopowy zawijas
+    {{{0.5f,'A',2},{0.5f,'S',-1},{0.5f,'S',-1},{0.5f,'C',-1},{1.0f,'A',0},{0.5f,'R',0},{0.5f,'S',1}}, 7, 0.7f},         // zejście z góry + odbicie
+    {{{1.0f,'A',0},{1.0f,'A',0}}, 2, 0.0f},                                                               // dwie nuty, jak odpowiedź na werbel
+};
+inline constexpr int kNumLicks = int(sizeof(kLicks) / sizeof(kLicks[0]));
 
 struct PNote { double t, len; int8_t p, p2; uint8_t vel, flags; }; // p2 = dublowanie oktawą (fortepian) lub -1
 
@@ -23,7 +44,7 @@ public:
     static constexpr int kMax = 160;
     void init(const MelodyConfig& cfg, uint32_t seed) {
         cfg_ = cfg; rng_ = Rng(seed * 15485863u + 7); hum_.init(cfg.inst, seed + 31);
-        n_ = 0; nextStart_ = (cfg.role == ROLE_LEAD) ? 0.5 : 1e9; lastEnd_ = -10; lastPitch_ = center(); motifN_ = 0; pauseCount_ = 0; barsSinceTrill_ = 4;
+        n_ = 0; nextStart_ = (cfg.role == ROLE_LEAD) ? 0.5 : 1e9; lastEnd_ = -10; emittedUntil_ = -10; lastLick_ = -1; lastPitch_ = center(); motifN_ = 0; pauseCount_ = 0; barsSinceTrill_ = 4;
     }
     // sterowanie z zewnątrz (forma, bębny)
     void setDensity(float d) { cfg_.density = std::clamp(d, 0.05f, 1.0f); }
@@ -39,6 +60,18 @@ public:
         double horizon = (bar + 2) * 4.0;
         while (cfg_.role == ROLE_LEAD && nextStart_ - 1.0 < horizon && n_ < kMax - 40) phrase(nextStart_, prog, false, 0, 0);
     }
+    // Zagrywka na zawołanie bębnów: od `at` (pełne miary), od razu do `out` (nie czeka na plan taktu).
+    // Zwraca false, gdy saks jeszcze gra (nie przerywa sam siebie). energy 0..1 = jak mocno zagrali bębny.
+    template <class Prog, int Cap> bool cue(double at, float energy, const Prog& prog, double bpm, double r8, double r16, EventBuffer<Cap>& out) {
+        if (cfg_.role != ROLE_LEAD || at < emittedUntil_ + 0.25) return false;
+        n_ = 0;                                                   // niewyemitowana fraza z planu ustępuje odpowiedzi na bębny
+        double end = lick(at, prog, energy);
+        for (int b = int(std::floor(at / 4.0)); b * 4.0 < end + 0.01; ++b) emitBar(b, bpm, r8, r16, out);
+        lastEnd_ = end;
+        nextStart_ = std::ceil((end + waitBeats()) * 2.0) / 2.0;
+        return true;
+    }
+    double busyUntil() const { return emittedUntil_; }
     // czy w oknie [a,b) gra (do call-response compingu)
     bool busy(double a, double b) const { for (int i = 0; i < n_; ++i) if (N_[i].t < b && N_[i].t + N_[i].len > a) return true; return false; }
     // pauzy prowadzącego: [koniec frazy, początek następnej] — do odpowiedzi drugiego instrumentu
@@ -66,6 +99,7 @@ public:
             if (!(x.flags & 1)) vel = hum_.clampVel(vel);
             if (cfg_.inst == I_SAX && cfg_.saxExpression && !(x.flags & 1)) expr(st, len, vel, bpm, out);
             out.note(st, len, x.p, vel, cfg_.channel, cfg_.inst, x.flags & 1);
+            emittedUntil_ = std::max(emittedUntil_, x.t + x.len);
             if (x.p2 >= 0) out.note(st + msToBeats(4, bpm), len, x.p2, vel - 8, cfg_.channel, cfg_.inst, x.flags & 1);
         }
         n_ = k;
@@ -82,7 +116,48 @@ private:
     }
 
     // jedna fraza od czasu S (absolutne miary). answerMode: krótka odpowiedź w oknie [wa,wb).
+    // jedna zagrywka z zestawu od S; zwraca koniec. Wybór wg energii bębnów, bez powtarzania ostatniej.
+    template <class Prog> double lick(double S, const Prog& prog, float energy) {
+        int best = 0; float bestSc = 1e9f;
+        for (int k = 0; k < 4; ++k) { int i = rng_.range(0, kNumLicks - 1); if (i == lastLick_) continue; float sc = std::fabs(kLicks[i].energy - energy) + rng_.uni() * 0.25f; if (sc < bestSc) { bestSc = sc; best = i; } }
+        lastLick_ = best; const Lick& L = kLicks[best];
+        double t = S; const Chord& c0 = chordAtAbs(prog, S);
+        int p = nearest(std::clamp(lastPitch_ + rng_.range(-3, 3), lo() + 4, hi() - 6), lo(), hi(), [&](int m) { return isChordTone(c0, m); });
+        const int vel0 = 64 + int(18 * energy) + rng_.range(-3, 3);
+        bool first = true;
+        for (int i = 0; i < L.n; ++i) {
+            const LickEl& e = L.e[i]; const Chord& c = chordAtAbs(prog, t);
+            if (e.kind == 'R') { t += e.d; continue; }
+            if (e.kind == 'A') {
+                if (e.k == 0) p = nearest(p, lo(), hi(), [&](int m) { return isChordTone(c, m); });
+                else { int s = e.k > 0 ? 1 : -1; for (int j = 0; j < std::abs(e.k); ++j) { int q = p + s; while (!isChordTone(c, q) && std::abs(q - p) < 12) q += s; p = q; } }
+            } else if (e.kind == 'S') { p = (i == 0 || e.k == 0) ? nearest(p, lo(), hi(), [&](int m) { return inScale(c, m); }) : scaleStep(c, p, e.k); }
+            else p += e.k;
+            const double f = t - 4.0 * std::floor(t / 4.0);
+            const bool strong = e.d >= 0.95 || std::fabs(f) < 0.01 || std::fabs(f - 2.0) < 0.01 || i == L.n - 1;
+            if (strong) p = nearest(p, lo(), hi(), [&](int m) { return fitsStrong(c, m) && !isAvoid(c, m); });   // mocne miejsca: akord lub napięcie
+            else if (isAvoid(c, p)) p = scaleStep(c, p, -1);
+            p = reflect(p);
+            int v = vel0 + (e.d >= 1.0 ? 3 : 0) - (e.d < 0.3 ? 5 : 0);
+            add(t, e.d, p, v, 0); (void)first;   // zagrywka ma siedzieć z bębnami: bez opóźnienia wejścia
+            t += e.d;
+        }
+        if (n_ > 0 && N_[n_ - 1].len >= 1.5 && rng_.chance(0.5f * cfg_.ornaments)) {   // ozdobnik na końcu: przednutka do ostatniej nuty
+            PNote last = N_[n_ - 1]; add(last.t - 0.125, 0.11, last.p - 1, last.vel - 14, 1);
+        }
+        lastPitch_ = p;
+        return t;
+    }
+    double waitBeats() { return 5.0 + rng_.uni() * (5.0 + 6.0 * (1.0 - cfg_.density)); }   // czeka ~1,5–4 takty: zwykle wcześniej zawołają go bębny
+
     template <class Prog> void phrase(double S, const Prog& prog, bool answerMode, double wa, double wb) {
+        if (cfg_.reactive && !answerMode) {   // tryb reaktywny: krótka fraza z 1–2 zagrywek, potem czekanie
+            double e = lick(S, prog, cfg_.density);
+            if (rng_.chance(0.3f + 0.4f * cfg_.density)) e = lick(std::ceil((e + 0.5) * 2.0) / 2.0, prog, cfg_.density);
+            lastEnd_ = e; nextStart_ = std::ceil((e + waitBeats()) * 2.0) / 2.0;
+            double f = nextStart_ - 4.0 * std::floor(nextStart_ / 4.0); if (f < 0.01 && rng_.chance(0.5f)) nextStart_ += rng_.chance(0.5f) ? 0.5 : -0.5;
+            return;
+        }
         // 1. rytm
         double durs[24]; int nd = 0;
         double maxBeats = answerMode ? std::min(4.0, wb - wa - 0.25) : beatsFor();
@@ -195,7 +270,7 @@ private:
     }
     MelodyConfig cfg_; Rng rng_{1}; Humanizer hum_;
     PNote N_[kMax]; int n_ = 0;
-    double nextStart_ = 0.5, lastEnd_ = -10; int lastPitch_ = 64;
+    double nextStart_ = 0.5, lastEnd_ = -10, emittedUntil_ = -10; int lastPitch_ = 64, lastLick_ = -1;
     double motifDur_[6]{}; int8_t motifInt_[6]{}; int motifN_ = 0; int pauseCount_ = 0, barsSinceTrill_ = 4;
     friend class Band;
 };

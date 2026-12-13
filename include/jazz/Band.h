@@ -17,6 +17,7 @@ struct BandConfig {
     int chComp = 1, chBass = 2, chLead = 3, chAnswer = 4;       // kanały MIDI 1..16 (w zdarzeniach 0-based: ch-1)
     uint8_t bassMode = BASS_AUTO;                               // albo BassMode
     float ornaments = 1.0f, leadDensity = 0.45f;
+    bool leadReactive = true;                                   // saks: krótkie zagrywki, czeka na bębny
     uint32_t seed = 1;                                          // „Wariacja”
     bool pianoLeads = true;                                     // pianista = centrum: antycypacje -> bas, dziury -> gitara
     GuitarConfig gtr;                                           // kanał gitary w gtr.channel (0-based, domyślnie 5. kanał)
@@ -31,7 +32,7 @@ public:
         cfg_ = c; drums.reset();
         comp_.init(CompingConfig{c.compInst, c.chComp - 1, 1.0f}, c.seed);
         bass_.init(c.chBass - 1, c.seed);
-        MelodyConfig lm; lm.inst = c.leadInst; lm.channel = c.chLead - 1; lm.ornaments = c.ornaments; lm.density = c.leadDensity; lm.role = ROLE_LEAD;
+        MelodyConfig lm; lm.inst = c.leadInst; lm.channel = c.chLead - 1; lm.ornaments = c.ornaments; lm.density = c.leadDensity; lm.role = ROLE_LEAD; lm.reactive = c.leadReactive;
         lm.saxExpression = c.leadInst == I_SAX; lm.velTrim = c.leadInst == I_SAX ? -6 : 0;
         lead_.init(lm, c.seed);
         MelodyConfig am = lm; am.inst = c.answerInst; am.channel = c.chAnswer - 1; am.role = ROLE_ANSWER; am.saxExpression = c.answerInst == I_SAX; am.velTrim = -4;
@@ -44,6 +45,13 @@ public:
     void setLeadDensity(float d) { cfg_.leadDensity = d; lead_.setDensity(d); }
     void leadRestUntil(double ppq) { lead_.restUntil(ppq); }
     void leadStartAt(double ppq) { lead_.setStart(ppq); }
+    // bębny „wołają” saksa: zagrywka od razu (od `at`), z feelingiem z analizy
+    template <int Cap> bool cueLead(double at, float energy, double bpm, EventBuffer<Cap>& out) {
+        if (!cfg_.lead) return false;
+        double r8 = drums.swing8(), r16 = drums.isSwing() ? 0.5 : drums.swing16();
+        if (bpm > kFastBpm && r8 > kFastRatio) r8 = kFastRatio;
+        return lead_.cue(at, energy, prog, bpm, r8, r16, out);
+    }
     float baseLeadDensity() const { return cfg_.leadDensity; }
     // co bębny powiedziały przy ostatnim planowaniu (dla UI i testów)
     struct Steer { bool fill = false, quiet = false, ride = false, silent = false; Density dens = Srednio; float dyn = 0.6f; } steer;

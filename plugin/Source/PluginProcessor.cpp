@@ -49,6 +49,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
         l.add(std::make_unique<APC>(P(id::forma), "Forma", fs, 1));
     }
     l.add(std::make_unique<APF>(P(id::reakcja), "Reakcja na bębny", juce::NormalisableRange<float>(0.f, 1.f), 0.7f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
+    l.add(std::make_unique<APB>(P(id::saksReaguje), juce::String(juce::CharPointer_UTF8("Saks: krótkie zagrywki, czeka na bębny")), true));
     l.add(std::make_unique<APB>(P(id::losowyStart), juce::String(juce::CharPointer_UTF8("Inny start za każdym razem")), true));
     return l;
 }
@@ -68,6 +69,7 @@ jazz::BandConfig SekcjaJazzProcessor::buildConfig() const {
     auto v = [&](const char* s) { return apvts.getRawParameterValue(s)->load(); };
     jazz::BandConfig c;
     c.seed = uint32_t(v(id::wariacja));
+    c.leadReactive = v(id::saksReaguje) > 0.5f;
     c.ornaments = v(id::ozdobniki); c.leadDensity = v(id::gestoscSaksu);
     int bt = int(v(id::basTryb)); c.bassMode = bt == 0 ? uint8_t(jazz::BASS_AUTO) : uint8_t(bt == 1 ? jazz::BASS_GROOVE : bt == 2 ? jazz::BASS_TWO_FEEL : bt == 3 ? jazz::BASS_WALKING : jazz::BASS_PEDAL);
     c.comping = v(id::comping) > 0.5f; c.bass = v(id::bas) > 0.5f; c.lead = v(id::saks) > 0.5f; c.answer = v(id::odpowiedzi) > 0.5f; c.guitar = v(id::gitara) > 0.5f;
@@ -162,6 +164,14 @@ void SekcjaJazzProcessor::planChorus(int bar) {
     }
 }
 
+void SekcjaJazzProcessor::cueSax(double at, float energy, double bpm) {
+    if (apvts.getRawParameterValue(id::saksReaguje)->load() < 0.5f || chorusMode == 2) return;
+    cueBuf.clear();
+    if (!band.cueLead(at, energy, bpm, cueBuf)) return;
+    for (int i = 0; i < cueBuf.n; ++i) { auto e = cueBuf.e[i]; if (role > 0) { if (e.ch != role - 1) continue; e.ch = 0; } queue.add(e); }
+    uiCues.fetch_add(1);
+}
+
 void SekcjaJazzProcessor::inject(jazz::Event e) {
     if (role > 0) { if (e.ch != role - 1) return; e.ch = 0; }
     queue.add(e);
@@ -185,6 +195,7 @@ void SekcjaJazzProcessor::reactToHit(double hp, int note, int vel) {
             jazz::Voicing v = jazz::chooseVoicing(ch, nullptr);
             const uint8_t vv = uint8_t(std::clamp(vel - 8, 60, 118));
             for (int i = 0; i < v.count; ++i) inject({at, offbeat ? 0.22 : 0.4, jazz::EV_NOTE, 0, uint8_t(v.n[i]), vv, 0, jazz::I_RHODES, 4});
+            if (songRng.chance(0.25f + 0.5f * r)) cueSax(std::ceil((hp + 0.3) * 2.0) / 2.0, float(vel) / 127.f, curBpm);   // saks odpowiada werblowi
         }
     } else if (note == 35 || note == 36) {
         const bool accent = kickSeen > 4 && vel > kickAvg + 16.f;
@@ -193,6 +204,7 @@ void SekcjaJazzProcessor::reactToHit(double hp, int note, int vel) {
             lastBassHitPpq = hp;
             const int root = (ch.bass >= 0 ? ch.bass : ch.root);
             inject({at, 0.45, jazz::EV_NOTE, 1, uint8_t(28 + (root + 12 - 4) % 12), uint8_t(std::clamp(vel, 70, 120)), 0, jazz::I_BAS, 4});
+            if (offbeat && songRng.chance(0.25f * r)) cueSax(std::ceil((hp + 0.3) * 2.0) / 2.0, 0.5f, curBpm);
         }
     } else if (note == 48 || note == 45 || note == 41 || note == 43 || note == 47 || note == 50) {
         if (bar != tomBar) { tomBar = bar; tomCount = 0; }
@@ -209,6 +221,7 @@ void SekcjaJazzProcessor::reactToHit(double hp, int note, int vel) {
                 else { band.leadRestUntil(fillBarPpq + 4.0 * songRng.range(4, 8) - 0.5); chorusMode = 2; }
                 uiChorusMode = chorusMode; forceSwap = true;
             }
+            if (songRng.chance(0.5f + 0.4f * r)) cueSax(fillBarPpq + (songRng.chance(0.35f) ? 0.5 : 0.0), 0.85f, curBpm);   // po przejściu saks wchodzi na „raz”
         }
     }
 }
@@ -298,7 +311,7 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
         }
         bpm = liveBpm; ppq0 = livePpq; uiPlaying = 2;
     }
-    const double ppq1 = ppq0 + n / sr * bpm / 60.0;
+    const double ppq1 = ppq0 + n / sr * bpm / 60.0; curBpm = bpm;
     if (!wasPlaying || (useHost && lastPpqEnd >= 0 && std::abs(ppq0 - lastPpqEnd) > 0.02)) {   // start, skok, pętla
         if (wasPlaying) flush(midi, 0);
         queue.clear(); lastPlannedBar = int(std::floor(ppq0 / 4.0)) - 1; dropBefore = ppq0;

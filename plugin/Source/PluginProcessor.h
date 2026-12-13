@@ -48,6 +48,7 @@ namespace id {
     inline constexpr const char* forma = "forma";
     inline constexpr const char* reakcja = "reakcja";
     inline constexpr const char* losowyStart = "losowyStart";
+    inline constexpr const char* saksReaguje = "saksReaguje";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -101,7 +102,7 @@ public:
     std::atomic<float> uiSwing{0.5f}, uiBpm{0.f};
     std::atomic<int> uiBar{-1}, uiDensity{0}, uiDrumHits{0}, uiPlaying{0}, uiBassPush{0};
     std::atomic<int> uiChannelHits[5]{};
-    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiForm{-1}, uiChorus{0}, uiChorusMode{0}, uiStabs{0}, uiFills{0}; std::atomic<char> uiSection{'-'};
+    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiCues{0}, uiForm{-1}, uiChorus{0}, uiChorusMode{0}, uiStabs{0}, uiFills{0}; std::atomic<char> uiSection{'-'};
     std::atomic<int> uiAudioHits{0}, uiMidiHits{0}, uiLastNote{-1}, uiLastCh{0}, learnedNote{-1};
 
 private:
@@ -119,6 +120,7 @@ private:
     void reactToHit(double hp, int note, int vel);
     int role = 0;                          // filtr wyjścia (0 = cały zespół)
     int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
+    jazz::EventBuffer<256> cueBuf; void cueSax(double at, float energy, double bpm); double curBpm = 100;
     bool hostArmed = false; double hostIdleSec = 0;
     bool forceSwap = false; jazz::Rng songRng{12345};
     double lastStabPpq = -1e9, lastBassHitPpq = -1e9, fillBarPpq = -1e9; int tomBar = -1000, tomCount = 0;

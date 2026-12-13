@@ -181,6 +181,9 @@ int main(int argc, char** argv) {
         std::printf("  reakcje: akcenty werbla %zu, akord fortepianu od razu po %d; przejścia %zu, zespół na raz po %d (licznik: reakcje %d, przejścia %d)\n", acc.size(), hit, fills.size(), fhit, qc->uiStabs.load(), qc->uiFills.load());
         check(hit * 2 >= int(acc.size()), "fortepian nie odpowiada na akcenty werbla");
         check(fhit * 2 >= int(fills.size()) && qc->uiFills.load() >= 3, "zespół nie reaguje na przejścia na tomach");
+        int saxAfter = 0; for (long t : fills) { for (auto& e : ec) if (e.key / 128 == 3 && e.t >= t - long(0.03 * sr) && e.t - t < long(0.4 * sr)) { ++saxAfter; break; } }
+        std::printf("  saks na zawołanie bębnów: %d razy, wszedł zaraz po przejściu %d/%zu\n", qc->uiCues.load(), saxAfter, fills.size());
+        check(qc->uiCues.load() >= 3, "saks nie odpowiada bębnom");
     }
     // stan: progresja przeżywa zapis
     proc.setProgressionText("Dm9 | G13sus"); juce::MemoryBlock mb; proc.getStateInformation(mb);
