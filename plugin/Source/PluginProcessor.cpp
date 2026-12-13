@@ -12,7 +12,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
     auto P = [](const char* s) { return juce::ParameterID{s, 1}; };
     l.add(std::make_unique<API>(P(id::wariacja), "Wariacja", 1, 99, 1));
     l.add(std::make_unique<APF>(P(id::ozdobniki), "Ozdobniki", juce::NormalisableRange<float>(0.f, 1.f), 0.8f, pct));
-    l.add(std::make_unique<APF>(P(id::gestoscSaksu), juce::String(juce::CharPointer_UTF8("Gęstość saksu")), juce::NormalisableRange<float>(0.f, 1.f), 0.45f, pct));
+    l.add(std::make_unique<APF>(P(id::gestoscSaksu), juce::String(juce::CharPointer_UTF8("Gęstość prowadzącego")), juce::NormalisableRange<float>(0.f, 1.f), 0.45f, pct));
     l.add(std::make_unique<APC>(P(id::basTryb), "Tryb basu", juce::StringArray{juce::String(juce::CharPointer_UTF8("Auto (słucha bębnów)")), juce::String(juce::CharPointer_UTF8("Groove (łapie stopę)")), "2-feel", "Walking", juce::String(juce::CharPointer_UTF8("Pedał"))}, 0));
     l.add(std::make_unique<APB>(P(id::comping), "Pianista comping", true));
     l.add(std::make_unique<APB>(P(id::bas), "Bas", true));
@@ -49,6 +49,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
         l.add(std::make_unique<APC>(P(id::forma), "Forma", fs, 1));
     }
     l.add(std::make_unique<APF>(P(id::reakcja), "Reakcja na bębny", juce::NormalisableRange<float>(0.f, 1.f), 0.7f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
+    l.add(std::make_unique<APF>(P(id::wirtuozeria), "Wirtuozeria (biegniki, tryle)", juce::NormalisableRange<float>(0.f, 1.f), 0.6f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
     l.add(std::make_unique<APC>(P(id::feel), "Feel", juce::StringArray{juce::String(juce::CharPointer_UTF8("Auto (z bębnów)")), juce::String(juce::CharPointer_UTF8("Swing jazzowy zawsze")), "Straight"}, 1));
     l.add(std::make_unique<APC>(P(id::prowadzi), "Prowadzi", juce::StringArray{juce::String(juce::CharPointer_UTF8("Fortepian (saks milczy)")), "Saksofon", juce::String(juce::CharPointer_UTF8("Saksofon + odpowiedzi fortepianu"))}, 0));
     l.add(std::make_unique<APB>(P(id::saksReaguje), juce::String(juce::CharPointer_UTF8("Prowadzący: krótkie zagrywki, czeka na bębny")), true));
@@ -71,7 +72,7 @@ jazz::BandConfig SekcjaJazzProcessor::buildConfig() const {
     auto v = [&](const char* s) { return apvts.getRawParameterValue(s)->load(); };
     jazz::BandConfig c;
     c.seed = uint32_t(v(id::wariacja));
-    c.leadReactive = v(id::saksReaguje) > 0.5f; c.feel = uint8_t(int(v(id::feel)));
+    c.leadReactive = v(id::saksReaguje) > 0.5f; c.feel = uint8_t(int(v(id::feel))); c.virtuosity = v(id::wirtuozeria);
     c.ornaments = v(id::ozdobniki); c.leadDensity = v(id::gestoscSaksu);
     int bt = int(v(id::basTryb)); c.bassMode = bt == 0 ? uint8_t(jazz::BASS_AUTO) : uint8_t(bt == 1 ? jazz::BASS_GROOVE : bt == 2 ? jazz::BASS_TWO_FEEL : bt == 3 ? jazz::BASS_WALKING : jazz::BASS_PEDAL);
     c.comping = v(id::comping) > 0.5f; c.bass = v(id::bas) > 0.5f; c.lead = v(id::saks) > 0.5f; c.answer = v(id::odpowiedzi) > 0.5f; c.guitar = v(id::gitara) > 0.5f;

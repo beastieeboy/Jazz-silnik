@@ -14,7 +14,8 @@ struct MelodyConfig {
     float density = 0.5f;     // 0..1: ile nut (smooth jazz 0.3–0.5)
     bool saxExpression = true; // scoop (pitch bend ±2 półtony w instrumencie!), vibrato CC1, oddech CC11
     int velTrim = -6;         // saks ~3 dB ciszej niż „wydaje się dobrze” (skill §9)
-    bool reactive = false;    // krótkie zagrywki z zestawu, długie czekanie: wchodzi, gdy bębny „zawołają” (cue)
+    bool reactive = false;
+    float virtuosity = 0.5f;  // 0..1: ile biegników po skalach, tryli, oktaw i jak długie frazy (w stylu bebopowego pianisty)    // krótkie zagrywki z zestawu, długie czekanie: wchodzi, gdy bębny „zawołają” (cue)
 };
 
 // Zestaw zagrywek: element = {długość w miarach, rodzaj, krok}. Rodzaje: A = następny dźwięk akordu (krok +/-),
@@ -67,6 +68,7 @@ public:
         if (force) emittedUntil_ = at;
         n_ = 0;                                                   // niewyemitowana fraza z planu ustępuje odpowiedzi na bębny
         double end = lick(at, prog, energy);
+        if (rng_.chance(0.5f * cfg_.virtuosity)) end = run(std::ceil(end * 2.0) / 2.0, prog, 4 * rng_.range(1, 1 + int(cfg_.virtuosity * 3)));
         for (int b = int(std::floor(at / 4.0)); b * 4.0 < end + 0.01; ++b) emitBar(b, bpm, r8, r16, out);
         lastEnd_ = end;
         nextStart_ = std::ceil((end + waitBeats()) * 2.0) / 2.0;
@@ -143,18 +145,64 @@ private:
             add(t, e.d, p, v, 0); (void)first;   // zagrywka ma siedzieć z bębnami: bez opóźnienia wejścia
             t += e.d;
         }
-        if (n_ > 0 && N_[n_ - 1].len >= 1.5 && rng_.chance(0.5f * cfg_.ornaments)) {   // ozdobnik na końcu: przednutka do ostatniej nuty
+        if (n_ > 0 && N_[n_ - 1].len >= 1.0 && rng_.chance(0.6f * cfg_.virtuosity * cfg_.ornaments)) {   // tryl na końcu zagrywki
+            PNote last = N_[--n_]; addLong(last.t, last.len, last.p, last.vel, prog);
+        } else if (n_ > 0 && N_[n_ - 1].len >= 1.5 && rng_.chance(0.5f * cfg_.ornaments)) {   // ozdobnik na końcu: przednutka do ostatniej nuty
             PNote last = N_[n_ - 1]; add(last.t - 0.125, 0.11, last.p - 1, last.vel - 14, 1);
         }
         lastPitch_ = p;
         return t;
     }
+    // biegnik szesnastkowy po skali (bebop): na miarach dźwięki akordu, między nimi skala, czasem chromatyczne podejście; koniec na dźwięku akordu
+    template <class Prog> double run(double S, const Prog& prog, int nNotes) {
+        double t = S; int p = lastPitch_; int dir = (p > (lo() + hi()) / 2) ? -1 : 1;
+        if (rng_.chance(0.3f)) dir = -dir;
+        const int vel = 62 + int(10 * cfg_.virtuosity);
+        for (int i = 0; i < nNotes; ++i) {
+            const Chord& c = chordAtAbs(prog, t);
+            const double f = t - std::floor(t);
+            if (i > 0) {
+                if (f < 0.01) { int q = p + dir; while (!(fitsStrong(c, q) && !isAvoid(c, q)) && std::abs(q - p) < 5) q += dir; p = q; }   // miara: dźwięk akordu
+                else if (f > 0.7 && rng_.chance(0.35f)) { const Chord& nc = chordAtAbs(prog, t + 0.25); int tgt = nearest(p + dir * 2, lo(), hi(), [&](int m) { return isChordTone(nc, m); }); p = tgt - dir; }   // chromatycznie pod cel
+                else p = scaleStep(c, p, dir);
+            } else p = nearest(p, lo(), hi(), [&](int m) { return inScale(c, m); });
+            if (p >= hi() - 1 || p <= lo() + 1) { dir = -dir; p = reflect(p); }
+            else if (rng_.chance(0.12f)) dir = -dir;                       // zawijas
+            const double strongF = t - 4.0 * std::floor(t / 4.0);
+            if (std::fabs(strongF) < 0.01 || std::fabs(strongF - 2.0) < 0.01) p = nearest(p, lo(), hi(), [&](int m) { return fitsStrong(c, m) && !isAvoid(c, m); });
+            add(t, 0.25, p, vel + (f < 0.01 ? 6 : 0) + rng_.range(-4, 4), 0);
+            t += 0.25;
+        }
+        const Chord& ce = chordAtAbs(prog, t);
+        p = nearest(p, lo(), hi(), [&](int m) { return fitsStrong(ce, m) && !isAvoid(ce, m); });
+        const double endLen = 1.0 + 0.5 * rng_.range(0, 2);
+        addLong(t, endLen, p, vel + 4, prog);
+        lastPitch_ = p;
+        return t + endLen;
+    }
+    // długa nuta: czasem tryl (wirtuozeria), u pianisty czasem oktawa
+    template <class Prog> void addLong(double t, double len, int p, int vel, const Prog& prog) {
+        const Chord& c = chordAtAbs(prog, t); int up = scaleStep(c, p, 1); if (up - p > 2) up = p + 2;
+        const Chord& c2 = chordAtAbs(prog, t + 0.75);
+        const bool same = c2.root == c.root && c2.q == c.q;
+        int p2 = (cfg_.inst == I_PIANO && rng_.chance(0.6f * cfg_.virtuosity)) ? p - 12 : -1;
+        if (len >= 1.0 && same && rng_.chance(0.65f * cfg_.virtuosity * cfg_.ornaments)) {
+            const int k = len >= 1.5 ? 6 : 4;
+            for (int q = 0; q < k; ++q) add(t + q * 0.125, 0.12, q % 2 ? up : p, vel - 6, 1);
+            add(t + k * 0.125, len - k * 0.125, p, vel, 1, p2);
+        } else add(t, len, p, vel, 0, p2);
+    }
     double waitBeats() { return 5.0 + rng_.uni() * (5.0 + 6.0 * (1.0 - cfg_.density)); }   // czeka ~1,5–4 takty: zwykle wcześniej zawołają go bębny
 
     template <class Prog> void phrase(double S, const Prog& prog, bool answerMode, double wa, double wb) {
         if (cfg_.reactive && !answerMode) {   // tryb reaktywny: krótka fraza z 1–2 zagrywek, potem czekanie
-            double e = lick(S, prog, cfg_.density);
-            if (rng_.chance(0.3f + 0.4f * cfg_.density)) e = lick(std::ceil((e + 0.5) * 2.0) / 2.0, prog, cfg_.density);
+            const float v = cfg_.virtuosity;
+            double e = rng_.chance(0.45f * v) ? run(S, prog, 4 * rng_.range(1, 1 + int(v * 3))) : lick(S, prog, cfg_.density);
+            const int extra = int(v * 3.0f * rng_.uni() + (rng_.chance(0.3f + 0.4f * cfg_.density) ? 1 : 0));   // dłuższe zdania przy wysokiej wirtuozerii
+            for (int k = 0; k < extra && e - S < 8.0; ++k) {   // zdanie max ~3,5 taktu, potem oddech
+                const double s2 = std::ceil((e + (rng_.chance(0.5f) ? 0.0 : 0.5)) * 2.0) / 2.0;
+                e = rng_.chance(0.5f * v) ? run(s2, prog, 4 * rng_.range(1, std::max(1, std::min(1 + int(v * 4), int((12.0 - (s2 - S)) / 1.0) - 1)))) : lick(s2, prog, cfg_.density);
+            }
             lastEnd_ = e; nextStart_ = std::ceil((e + waitBeats()) * 2.0) / 2.0;
             double f = nextStart_ - 4.0 * std::floor(nextStart_ / 4.0); if (f < 0.01 && rng_.chance(0.5f)) nextStart_ += rng_.chance(0.5f) ? 0.5 : -0.5;
             return;

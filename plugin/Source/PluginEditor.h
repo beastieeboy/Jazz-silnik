@@ -36,7 +36,7 @@ private:
 
     SekcjaJazzProcessor& proc;
     SkjLook look;
-    Knob wariacja, ozdobniki, gestSaks, gestGit, miejsce;
+    Knob wariacja, ozdobniki, gestSaks, gestGit, miejsce, wirt;
     Num ksOpen, ksMute, ksSlideIn, ksDown, ksUp, gNajnizsza, gRejestr; Num mapa[8]; juce::ComboBox cUcz; juce::Label lUcz, lMapa;
     juce::ToggleButton tComp{"Pianista"}, tBas{"Bas"}, tSaks{"Saksofon"}, tOdp{"Odpowiedzi"}, tGit{"Gitara"}, tProw{"Pianista prowadzi"}, tPass{juce::String(juce::CharPointer_UTF8("Przepuść bębny"))}, tTempo{juce::String(juce::CharPointer_UTF8("Łap tempo"))};
     juce::TextButton bSection{"BREAK / ZMIANA SEKCJI"}, bApply{"Zastosuj"};

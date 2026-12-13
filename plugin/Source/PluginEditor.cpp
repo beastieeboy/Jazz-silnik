@@ -72,7 +72,8 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     setLookAndFeel(&look);
     setupKnob(wariacja, id::wariacja, "WARIACJA", T::teal);
     setupKnob(ozdobniki, id::ozdobniki, "OZDOBNIKI", T::amber);
-    setupKnob(gestSaks, id::gestoscSaksu, juce::String(juce::CharPointer_UTF8("GĘST. SAKSU")), T::amber);
+    setupKnob(gestSaks, id::gestoscSaksu, juce::String(juce::CharPointer_UTF8("GĘST. MELODII")), T::amber);
+    setupKnob(wirt, id::wirtuozeria, juce::String(juce::CharPointer_UTF8("WIRTUOZERIA")), T::amber);
     setupKnob(gestGit, id::gitaraGestosc, juce::String(juce::CharPointer_UTF8("GĘST. GITARY")), T::pink);
     setupKnob(miejsce, id::miejscePiano, "MIEJSCE DLA PIANO", T::teal);
     setupNum(ksOpen, id::ksOpen, "open"); setupNum(ksMute, id::ksMute, "palm mute"); setupNum(ksSlideIn, id::ksSlideIn, "slajd do nuty (trzymany)");
@@ -269,8 +270,8 @@ void SekcjaJazzEditor::resized() {
     }
     {
         auto k = rKnobs.reduced(12, 0).withTrimmedTop(26).withTrimmedBottom(8);
-        auto row = k.removeFromTop(104); int kw = row.getWidth() / 5;
-        Knob* ks[] = {&wariacja, &ozdobniki, &gestSaks, &gestGit, &miejsce};
+        auto row = k.removeFromTop(104); int kw = row.getWidth() / 6;
+        Knob* ks[] = {&wariacja, &ozdobniki, &gestSaks, &wirt, &gestGit, &miejsce};
         for (auto* kn : ks) { auto c = row.removeFromLeft(kw); kn->l.setBounds(c.removeFromTop(16)); kn->s.setBounds(c); }
         k.removeFromTop(6);
         auto r2 = k.removeFromTop(44); int w4 = (r2.getWidth() - 24) / 4;

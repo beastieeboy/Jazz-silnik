@@ -19,7 +19,8 @@ struct BandConfig {
     float ornaments = 1.0f, leadDensity = 0.45f;
     bool leadReactive = true;
     uint8_t feel = 1;
-    bool compStaccato = true;                                   // Rhodes: krótkie, gęstsze, „pokręcone” akordy                                           // 0 auto (z bębnów), 1 zawsze swing jazzowy, 2 straight                                   // saks: krótkie zagrywki, czeka na bębny
+    bool compStaccato = true;
+    float virtuosity = 0.5f;                                    // prowadzący: biegniki, tryle, oktawy                                   // Rhodes: krótkie, gęstsze, „pokręcone” akordy                                           // 0 auto (z bębnów), 1 zawsze swing jazzowy, 2 straight                                   // saks: krótkie zagrywki, czeka na bębny
     uint32_t seed = 1;                                          // „Wariacja”
     bool pianoLeads = true;                                     // pianista = centrum: antycypacje -> bas, dziury -> gitara
     GuitarConfig gtr;                                           // kanał gitary w gtr.channel (0-based, domyślnie 5. kanał)
@@ -34,7 +35,7 @@ public:
         cfg_ = c; drums.reset();
         { CompingConfig cc{c.compInst, c.chComp - 1, 1.0f}; cc.staccato = c.compStaccato; comp_.init(cc, c.seed); }
         bass_.init(c.chBass - 1, c.seed);
-        MelodyConfig lm; lm.inst = c.leadInst; lm.channel = c.chLead - 1; lm.ornaments = c.ornaments; lm.density = c.leadDensity; lm.role = ROLE_LEAD; lm.reactive = c.leadReactive;
+        MelodyConfig lm; lm.inst = c.leadInst; lm.channel = c.chLead - 1; lm.ornaments = c.ornaments; lm.density = c.leadDensity; lm.role = ROLE_LEAD; lm.reactive = c.leadReactive; lm.virtuosity = c.virtuosity;
         lm.saxExpression = c.leadInst == I_SAX; lm.velTrim = c.leadInst == I_SAX ? -6 : 0;
         lead_.init(lm, c.seed);
         MelodyConfig am = lm; am.inst = c.answerInst; am.channel = c.chAnswer - 1; am.role = ROLE_ANSWER; am.saxExpression = c.answerInst == I_SAX; am.velTrim = -4;
