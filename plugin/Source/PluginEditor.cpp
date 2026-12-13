@@ -134,6 +134,7 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     { int bars = 0; SekcjaJazzProcessor::validateProgression(proc.getProgressionText(), &bars); progStatus.setText(juce::String(bars) + juce::String(juce::CharPointer_UTF8(" taktów w pętli")), juce::dontSendNotification); }
 
     addCombo(cProwadzi, lProwadzi, id::prowadzi, "PROWADZI", aProwadzi);
+    addCombo(cFeel, lFeel, id::feel, "FEEL", aFeel);
     addCombo(cForma, lForma, id::forma, juce::String(juce::CharPointer_UTF8("FORMA (standardy z Real Booka)")), aForma);
     sReak.setSliderStyle(juce::Slider::LinearHorizontal); sReak.setTextBoxStyle(juce::Slider::TextBoxRight, false, 52, 22);
     sReak.setColour(juce::Slider::trackColourId, T::teal); addAndMakeVisible(sReak); aReak = std::make_unique<SA>(proc.apvts, id::reakcja, sReak); sReak.updateText();
@@ -279,6 +280,8 @@ void SekcjaJazzEditor::resized() {
         bSection.setBounds(r2.withTrimmedTop(16).withHeight(26));
         k.removeFromTop(8);
         auto r3 = k.removeFromTop(28); tProw.setBounds(r3.removeFromLeft(r3.getWidth() / 2 - 4)); r3.removeFromLeft(8); tPass.setBounds(r3);
+        k.removeFromTop(8);
+        auto r6 = k.removeFromTop(44); auto fz = r6.removeFromLeft(r6.getWidth() / 2 - 4); lFeel.setBounds(fz.removeFromTop(16)); cFeel.setBounds(fz.removeFromTop(26));
     }
     {
         auto k = rSetup.reduced(12, 0).withTrimmedTop(26).withTrimmedBottom(8);

@@ -17,7 +17,8 @@ struct BandConfig {
     int chComp = 1, chBass = 2, chLead = 3, chAnswer = 4;       // kanały MIDI 1..16 (w zdarzeniach 0-based: ch-1)
     uint8_t bassMode = BASS_AUTO;                               // albo BassMode
     float ornaments = 1.0f, leadDensity = 0.45f;
-    bool leadReactive = true;                                   // saks: krótkie zagrywki, czeka na bębny
+    bool leadReactive = true;
+    uint8_t feel = 1;                                           // 0 auto (z bębnów), 1 zawsze swing jazzowy, 2 straight                                   // saks: krótkie zagrywki, czeka na bębny
     uint32_t seed = 1;                                          // „Wariacja”
     bool pianoLeads = true;                                     // pianista = centrum: antycypacje -> bas, dziury -> gitara
     GuitarConfig gtr;                                           // kanał gitary w gtr.channel (0-based, domyślnie 5. kanał)
@@ -48,10 +49,12 @@ public:
     // bębny „wołają” saksa: zagrywka od razu (od `at`), z feelingiem z analizy
     template <int Cap> bool cueLead(double at, float energy, double bpm, EventBuffer<Cap>& out, bool force = false) {
         if (!cfg_.lead) return false;
-        double r8 = drums.swing8(), r16 = drums.isSwing() ? 0.5 : drums.swing16();
+        double r8 = feelR8(), r16 = isSwingFeel() ? 0.5 : drums.swing16();
         if (bpm > kFastBpm && r8 > kFastRatio) r8 = kFastRatio;
         return lead_.cue(at, energy, prog, bpm, r8, r16, out, force);
     }
+    bool isSwingFeel() const { return cfg_.feel == 1 ? true : cfg_.feel == 2 ? false : drums.isSwing(); }
+    double feelR8() const { return cfg_.feel == 1 ? std::max<double>(drums.swing8(), 0.62) : cfg_.feel == 2 ? 0.5 : drums.swing8(); }   // swing nawet przy prostych bębnach
     int leadChannel() const { return cfg_.chLead - 1; }
     float baseLeadDensity() const { return cfg_.leadDensity; }
     // co bębny powiedziały przy ostatnim planowaniu (dla UI i testów)
@@ -62,7 +65,8 @@ public:
     template <int Cap> void planBar(int bar, double bpm, EventBuffer<Cap>& out, bool sectionChange = false) {
         // planowane ~1 miarę przed taktem: analiza bierze też bieżący takt (bar-1), więc zespół reaguje od razu
         drums.endOfBar(bar - 1);
-        double r8 = drums.swing8(), r16 = drums.isSwing() ? 0.5 : drums.swing16();
+        const bool swing = isSwingFeel();
+        double r8 = feelR8(), r16 = swing ? 0.5 : drums.swing16();
         if (bpm > kFastBpm && r8 > kFastRatio) r8 = kFastRatio;
         Density dens = drums.density(bar); float dyn = drums.dynamics(bar);
         bool silent = drums.drumsSilent(bar - 1) && drums.drumsSilent(bar - 2);
@@ -96,7 +100,7 @@ public:
             if (cfg_.bassMode != BASS_AUTO) m = BassMode(cfg_.bassMode);
             else if (silent) m = BASS_PEDAL;
             else if (quiet) m = BASS_TWO_FEEL;
-            else if (ride || drums.isSwing()) m = dens == Rzadko ? BASS_TWO_FEEL : BASS_WALKING;
+            else if (ride || swing) m = dens == Rzadko ? BASS_TWO_FEEL : BASS_WALKING;
             else m = BASS_GROOVE;
             bass_.planBar(bar, bpm, cur, nxt, m, dyn, drums.kickMask(bar - 1), sectionChange, r8, r16, out, push);
         }
@@ -116,7 +120,7 @@ public:
                 for (int s = s0; s <= std::min(15, s1); ++s) busy |= uint16_t(1u << s);
             }
             bool invited = gWinB_ > bar * 4.0 + 0.5 && gWinA_ < bar * 4.0 + 3.5;
-            gtr_.planBar(bar, bpm, cur, nxt, busy, silent ? Rzadko : dens, dyn, drums.isSwing(), r8, r16, sectionChange, out, invited);
+            gtr_.planBar(bar, bpm, cur, nxt, busy, silent ? Rzadko : dens, dyn, swing, r8, r16, sectionChange, out, invited);
         }
     }
     const Melodist& lead() const { return lead_; }

@@ -42,6 +42,7 @@ private:
     juce::TextButton bSection{"BREAK / ZMIANA SEKCJI"}, bApply{"Zastosuj"};
     juce::ComboBox cBas, cRola, cPreset, cZegar, cWyjscie, cKanal, cZrodlo; juce::Slider sCzul; juce::Label lZrodlo, lCzul, lWejscie; std::unique_ptr<SA> aCzul;
     juce::TextEditor progEdit;
+    juce::ComboBox cFeel; juce::Label lFeel; std::unique_ptr<CA> aFeel;
     juce::ComboBox cProwadzi; juce::Label lProwadzi; std::unique_ptr<CA> aProwadzi;
     juce::ComboBox cForma; juce::Label lForma, lReak, lStan; juce::Slider sReak; juce::ToggleButton tReag{juce::String(juce::CharPointer_UTF8("Zagrywki, czeka na bębny"))}; std::unique_ptr<BA> aReag;
     juce::ToggleButton tLos{juce::String(juce::CharPointer_UTF8("Inny start za każdym razem"))};

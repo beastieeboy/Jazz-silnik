@@ -36,7 +36,7 @@ static int fails = 0;
 int main(int argc, char** argv) {
     const char* outDir = argc > 1 ? argv[1] : ".";
     std::vector<Scenario> sc;
-    BandConfig groove; groove.leadInst = I_SAX; groove.answerInst = I_PIANO; groove.leadDensity = 0.45f;
+    BandConfig groove; groove.feel = 0; groove.leadInst = I_SAX; groove.answerInst = I_PIANO; groove.leadDensity = 0.45f;
     BandConfig sw = groove; sw.leadDensity = 0.55f;
     sc.push_back({"smooth_a-moll_80_straight", "Am9 Fmaj7 | Am9 Fmaj7 | Am9 Fmaj7 | Am9 C6 | Gmaj7 | Fmaj7 | Gmaj7 G6 | C6 | G6 Fmaj7 | G6 Am7 | G6 Fmaj7 | G6 Am7 | D7sus | Em7 | Cmaj7 | Em7", 80, false, 0.53, groove});
     sc.push_back({"smooth_es-moll_106_straight", "Ebm9 | Abm9 | Ebm9 | Abm9 | Bmaj7 | Bbm7 | Abm9 | Emaj7 | Ebm9 | Abm9 | Fm7b5 Bb7alt | Ebm9", 106, false, 0.52, groove});

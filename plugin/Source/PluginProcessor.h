@@ -50,6 +50,7 @@ namespace id {
     inline constexpr const char* losowyStart = "losowyStart";
     inline constexpr const char* saksReaguje = "saksReaguje";
     inline constexpr const char* prowadzi = "prowadzi";
+    inline constexpr const char* feel = "feel";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
