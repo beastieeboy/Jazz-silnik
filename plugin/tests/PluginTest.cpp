@@ -245,6 +245,22 @@ int main(int argc, char** argv) {
             check(lead2 > 20, "po temacie fortepian milczy");
             tf.deleteFile();
         }
+        // KODA: bębny kończą w środku frazy tematu -> fortepian dogrywa frazę sam, reszta milknie
+        {
+            std::unique_ptr<SekcjaJazzProcessor> qk; FakeHead hk; mk(qk, hk);
+            qk->useBuiltinTheme(1);   // c-moll, 16 taktów, fraza bez oddechów
+            std::vector<Ev> ek; runLive(*qk, 6, false, ek, nullptr, nullptr);
+            const long stopT = long(6 * 4 * 0.6 * sr);
+            int st4 = 0;
+            for (int b = 0; b < int(8 * 4 * 0.6 * sr / bs); ++b) {
+                juce::MidiBuffer midi; qk->processBlock(audio, midi); st4 = std::max(st4, qk->uiThemeState.load());
+                for (const auto m : midi) if (m.getMessage().isNoteOn()) ek.push_back({stopT + long(b) * bs + m.samplePosition, m.getMessage().getChannel() * 128 + m.getMessage().getNoteNumber()});
+            }
+            int leadAfter = 0, othersAfter = 0; double lastLead = 0;
+            for (auto& e : ek) if (e.t > stopT + long(2.7 * 0.6 * sr)) { if (e.key / 128 == 4) { ++leadAfter; lastLead = std::max(lastLead, (e.t - stopT) / sr / 0.6); } else ++othersAfter; }
+            std::printf("  koda: po ucichnięciu bębnów fortepian dograł %d nut (do %.1f miary), reszta zespołu %d nut, stan %d\n", leadAfter, lastLead, othersAfter, st4);
+            check(leadAfter >= 2 && lastLead < 14.0 && othersAfter == 0 && st4 == 4, "brak kody tematu albo zespół gra dalej");
+        }
         // WBUDOWANE TEMATY (Chopin, domena publiczna): akordy poprawne, fortepian gra melodię
         for (int bi = 0; bi < skj::kNumBuiltinThemes; ++bi) {
             int bars = 0; const bool ok = SekcjaJazzProcessor::validateProgression(juce::String(juce::CharPointer_UTF8(skj::kBuiltinThemes[bi].prog)), &bars);

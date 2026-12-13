@@ -172,7 +172,7 @@ void SekcjaJazzProcessor::startSong(double ppqStart) {
     if (int(apvts.getRawParameterValue(id::forma)->load()) == 1 && vary) lastFormaSel = -1;   // losuj standard od nowa
     applyProgression();
     // wejście saksu: od razu, po 2 / 4 taktach (intro fortepianu) albo z przedtaktem
-    const double bar0 = std::floor(ppqStart / 4.0) * 4.0; songStartBar = int(bar0 / 4.0); quoteUntil = -1e9; lastCuePpq = -1e9;
+    const double bar0 = std::floor(ppqStart / 4.0) * 4.0; songStartBar = int(bar0 / 4.0); quoteUntil = -1e9; codaEnd = -1; lastCuePpq = -1e9;
     static constexpr double starts[] = {0.5, 8.0 - 0.5, 16.0 - 0.5, 16.5, 2.0, 32.0 - 0.5};
     const int k = vary ? songRng.range(0, 5) : 0;
     band.leadStartAt(bar0 + starts[k]);
@@ -223,6 +223,40 @@ juce::String SekcjaJazzProcessor::useBuiltinTheme(int i) {   // wątek okna albo
     return theme.loadNotes(b.name, b.notes, b.count, b.bars);
 }
 
+// bębny skończyły w trakcie tematu: fortepian sam dogrywa bieżącą frazę tematu (1:1, do najbliższego oddechu), na koniec trzyma ostatnią nutę z basem
+static double inBeatOf(double t) { return t - std::floor(t); }
+void SekcjaJazzProcessor::startCoda(double now) {
+    codaEnd = -1;
+    if (!theme.has() || apvts.getRawParameterValue(id::tematGraj)->load() < 0.5f) return;
+    const int st = uiThemeState.load(); if (st != 1 && st != 2) return;
+    const auto& T = theme.get();
+    const int n = std::max(1, band.prog.n), bar = int(std::floor(now / 4.0)), pos = ((bar % n) + n) % n;
+    const int tb = T.bars == n ? pos : (((bar - songStartBar) % T.bars) + T.bars) % T.bars;
+    const double tt = tb * 4.0 + (now - bar * 4.0), base = now - tt;
+    int i = 0; while (i < T.count && T.n[i].t < tt - 0.02) ++i;
+    if (i >= T.count || T.n[i].t - tt > 2.0) return;   // fraza właśnie się skończyła: nie ma czego dogrywać
+    const double r8 = band.feelR8(); const int ch = band.leadChannel();
+    int last = i;
+    for (int j = i + 1; j < T.count; ++j) { if (T.n[j].t - tt > 8.0 || T.n[j].t - (T.n[j - 1].t + T.n[j - 1].len) >= 1.5) break; last = j; }
+    for (int j = i; j <= last; ++j) {
+        const auto& x = T.n[j]; const double f = x.t - std::floor(x.t);
+        double at = base + (std::abs(f - 0.5) < 0.06 ? std::floor(x.t) + r8 : x.t);
+        const double slow = 1.0 + 0.12 * (x.t - tt) / 8.0;   // lekkie ritardando
+        at = now + (at - now) * slow;
+        const int p = std::clamp(x.p + T.shift, 48, 96), vel = std::clamp(int(x.vel * 0.5f + 34 + (p - 72) * 0.5f) - (j - i), 42, 100);
+        const double len = j == last ? std::max(2.5, x.len * 1.5) : x.len * slow;
+        queue.add({at, len, jazz::EV_NOTE, uint8_t(ch), uint8_t(p), uint8_t(vel), 0, jazz::I_PIANO, 0});
+        if (j == last) {   // ostatnia nuta: pod nią prymy akordu nisko, jak zamknięcie ballady
+            const auto& c = jazz::chordAt(band.prog.bar(int(std::floor(at / 4.0))), at - 4.0 * std::floor(at / 4.0));
+            int root = 36 + c.root; while (root < 40) root += 12;
+            queue.add({at, len, jazz::EV_NOTE, uint8_t(ch), uint8_t(root), uint8_t(vel - 12), 0, jazz::I_PIANO, 16});
+            queue.add({at, len, jazz::EV_NOTE, uint8_t(ch), uint8_t(root + 12), uint8_t(vel - 18), 0, jazz::I_PIANO, 16});
+            codaEnd = at + len + 0.3;
+        }
+    }
+    uiThemeState = 4;
+}
+
 void SekcjaJazzProcessor::planTheme(int bar) {
     if (!theme.has() || apvts.getRawParameterValue(id::tematGraj)->load() < 0.5f) { uiThemeState = 0; return; }
     const auto& T = theme.get();
@@ -243,26 +277,28 @@ void SekcjaJazzProcessor::planTheme(int bar) {
     };
     auto playBars = [&](int fromTb, int nb, double offset, bool paraphrase) {
         const int i0 = T.firstIn(fromTb), i1 = T.firstIn(fromTb + nb);
+        const bool literal = themeLiteral;   // 1:1 (tylko swing i dynamika) dla całej frazy 4-taktowej
+        const float o = literal ? 0.f : ozd * 0.7f, vv = literal ? 0.f : virt * 0.7f;   // ozdobniki nie mogą zasłonić melodii
         for (int i = i0; i < i1 && i < T.count; ++i) {
             const auto& x = T.n[i];
             double at = barStart + offset + (x.t - fromTb * 4.0), len = x.len;
             const int p = x.p + T.shift;
             int vel = std::clamp(int(x.vel * 0.55f + 38 + (p - 72) * 0.6f), 50, 112);
-            if (paraphrase && len < 0.4 && songRng.chance(0.3f)) continue;               // parafraza: zostaje szkielet melodii
+            if (paraphrase && !literal && len < 0.3 && inBeatOf(x.t) > 0.1 && songRng.chance(0.12f)) continue;   // parafraza: najwyżej pojedyncze krótkie nuty przejściowe
             at = barStart + offset + (swingT(x.t) - fromTb * 4.0);
             const double inBeat = x.t - std::floor(x.t);
-            if (inBeat < 0.02 && len >= 1.0 && songRng.chance((paraphrase ? 0.45f : 0.22f) * (0.4f + ozd))) { at -= (1.0 - r8); len += (1.0 - r8); vel += 6; }   // antycypacja o ósemkę
+            if (inBeat < 0.02 && len >= 1.0 && songRng.chance((paraphrase ? 0.25f : 0.15f) * (0.2f + o))) { at -= (1.0 - r8); len += (1.0 - r8); vel += 6; }   // antycypacja o ósemkę
             const double next = i + 1 < T.count ? barStart + offset + (T.n[i + 1].t - fromTb * 4.0) : at + len + 4;
-            if (len >= 1.0 && songRng.chance(0.45f * ozd)) emit(at - 0.11, 0.1, p + (songRng.chance(0.5f) ? -1 : 2), vel - 18, 1);   // przednutka
-            if (len >= 1.5 && songRng.chance(0.45f * virt)) {   // tryl: 32-ki z górną sąsiadką, potem nuta trzymana
+            if (len >= 1.0 && songRng.chance(0.3f * o)) emit(at - 0.11, 0.1, p + (songRng.chance(0.5f) ? -1 : 2), vel - 18, 1);   // przednutka
+            if (len >= 2.0 && songRng.chance(0.3f * vv)) {   // tryl: 32-ki z górną sąsiadką, potem nuta trzymana
                 const int up = (i + 1 < T.count && T.n[i + 1].p + T.shift == p + 1) ? 1 : 2;
                 const int k = 4 + 2 * songRng.range(0, 2);
                 for (int j = 0; j < k; ++j) emit(at + j * 0.125, 0.11, j % 2 ? p + up : p, vel - (j % 2 ? 10 : 4), 1);
                 emit(at + k * 0.125, std::max(0.2, len - k * 0.125), p, vel - 6, 0);
             } else emit(at, len, p, vel, 0);
-            if (len >= 1.0 && songRng.chance(0.35f * virt)) emit(at, len, p - 12, vel - 12, 16);   // oktawa w dół (Petrucciani)
+            if (len >= 1.0 && songRng.chance(0.35f * (literal ? 0.f : virt))) emit(at, len, p - 12, vel - 14, 16);   // oktawa w dół (Petrucciani)
             const double gap = next - (at + len);
-            if (gap >= 2.0 && i + 1 < T.count && songRng.chance(0.55f * (0.3f + virt))) {   // obiegnięcie następnej nuty: z góry, z dołu, cel
+            if (gap >= 2.0 && i + 1 < T.count && songRng.chance(0.3f * (0.15f + vv))) {   // obiegnięcie następnej nuty: z góry, z dołu, cel
                 const int tgt = T.n[i + 1].p + T.shift;
                 const int pat[3] = {tgt + 2, tgt - 1, tgt + 1};
                 const int k = 2 + songRng.range(0, 1);
@@ -270,10 +306,17 @@ void SekcjaJazzProcessor::planTheme(int bar) {
             }
         }
     };
+    if (pos % 4 == 0 || tb % 4 == 0) themeLiteral = songRng.chance(0.4f);   // co 4 takty: czasem 1:1
+    auto duckComp = [&]() {   // Rhodes pod melodią: ciszej i poniżej najniższej nuty tematu w tym takcie
+        int low = 127; for (int i = T.firstIn(tb); i < T.firstIn(tb + 1) && i < T.count; ++i) low = std::min(low, T.n[i].p + T.shift);
+        if (low == 127) return;
+        for (int i = 0; i < planned.n; ++i) { auto& e = planned.e[i]; if (e.type != jazz::EV_NOTE || e.ch != 0 || e.ppq < barStart - 0.6) continue;
+            e.data2 = uint8_t(std::max(20, int(e.data2) - 14)); while (e.data1 > low - 3 && e.data1 >= 52) e.data1 = uint8_t(e.data1 - 12); }
+    };
     if (chorusMode == 0) {   // chorus tematu
         band.leadRestUntil(barStart + 4.0 + 0.5); stripLead();
         uiThemeState = 1; uiThemeBar = tb + 1;
-        playBars(tb, 1, 0.0, false);
+        playBars(tb, 1, 0.0, false); duckComp();
         return;
     }
     if (barStart < quoteUntil) { uiThemeState = 2; uiThemeBar = tb + 1; int k = 0; for (int i = 0; i < planned.n; ++i) if (!(planned.e[i].ch == ch && planned.e[i].ppq < quoteUntil)) planned.e[k++] = planned.e[i]; planned.n = k; return; }
@@ -285,8 +328,8 @@ void SekcjaJazzProcessor::planTheme(int bar) {
         const double off = songRng.chance(0.35f) ? 1.0 : 0.0;   // czasem przesunięty o ćwierćnutę
         quoteUntil = barStart + 8.0 + off;
         band.leadRestUntil(quoteUntil + 0.5);
-        stripLead();
-        playBars(tb, 2, off, true);
+        stripLead(); themeLiteral = songRng.chance(0.4f);
+        playBars(tb, 2, off, true); duckComp();
         uiThemeState = 2; uiThemeQuotes.fetch_add(1);
     }
 }
@@ -429,7 +472,7 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
         if (liveRunning) { flush(midi, 0); liveRunning = false; wasPlaying = false; }
         if (clockMode == 0) {   // Auto + Play: siatka z transportu, ale zespół czeka na bębny i milknie, gdy bębny milkną
             if (nh > 0) { hostIdleSec = 0; hostArmed = true; } else hostIdleSec += n / sr;
-            if (hostArmed && hostIdleSec > 4.0 * 60.0 / std::max(30.0, *pos->getBpm())) { hostArmed = false; if (wasPlaying) flush(midi, 0); wasPlaying = false; }
+            if (hostArmed && hostIdleSec > 4.0 * 60.0 / std::max(30.0, *pos->getBpm()) && !(codaEnd > *pos->getPpqPosition() * curMult)) { hostArmed = false; if (wasPlaying) flush(midi, 0); wasPlaying = false; }
             if (!hostArmed) { uiPlaying = 0; return; }
         }
         {   // double / half time na transporcie: zespół liczy w ×2 albo ×½ siatki projektu
@@ -505,7 +548,7 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     }
     if (!useHost) {
         liveSec += n / sr; silentSec += n / sr;
-        if (silentSec > 4.0 * 60.0 / bpm) { flush(midi, n - 1); liveRunning = false; wasPlaying = false; uiPlaying = 0; return; }  // takt ciszy = koniec utworu, zespół milknie z bębnami
+        if (silentSec > 4.0 * 60.0 / bpm && !(codaEnd > ppq0)) { flush(midi, n - 1); liveRunning = false; wasPlaying = false; uiPlaying = 0; return; }  // takt ciszy = koniec utworu, zespół milknie z bębnami
     }
 
     // 2. planowanie: takt N+1 na 4. mierze taktu N (bębny z bieżącego taktu już słyszane)
@@ -535,8 +578,8 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     }
     uiSwing = band.drums.swing8(); uiBpm = float(bpm); uiDensity = int(band.drums.density(barNow));
 
-    if (idleBeats > 2.5 && !stoppedEarly) { flush(midi, 0); queue.clear(); stoppedEarly = true; }   // urwij wiszące akordy i zaplanowane nuty
-    if (idleBeats < 0.01) stoppedEarly = false;
+    if (idleBeats > 2.5 && !stoppedEarly) { flush(midi, 0); queue.clear(); stoppedEarly = true; startCoda(ppq0); }   // urwij wiszące akordy i zaplanowane nuty
+    if (idleBeats < 0.01) { stoppedEarly = false; codaEnd = -1; }
     // 3. wysyłka tego, co wypada w bloku
     queue.drain(ppq0, ppq1, bpm, sr, n, [&](int off, const jazz::TimedMsg& m) {
         if ((m.status & 0xF0) == 0xE0) midi.addEvent(juce::MidiMessage::pitchWheel((m.status & 0x0F) + 1, m.bend + 8192), off);

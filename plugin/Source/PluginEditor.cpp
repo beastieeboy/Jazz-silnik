@@ -223,8 +223,8 @@ void SekcjaJazzEditor::timerCallback() {
                                          << juce::String(juce::CharPointer_UTF8("  ·  ")) << modes[std::clamp(proc.uiChorusMode.load(), 0, 3)];
         t << juce::String(juce::CharPointer_UTF8("  ·  na zawołanie ")) << proc.uiCues.load() << juce::String(juce::CharPointer_UTF8("  ·  reakcje ")) << proc.uiStabs.load() << juce::String(juce::CharPointer_UTF8("  ·  przejścia ")) << proc.uiFills.load();
         if (proc.theme.has() && proc.uiPlaying.load() > 0) {
-            static const char* ts[] = {"", "GRAM TEMAT", "CYTUJĘ TEMAT", "improwizuję wokół tematu"};
-            const int st = std::clamp(proc.uiThemeState.load(), 0, 3);
+            static const char* ts[] = {"", "GRAM TEMAT", "CYTUJĘ TEMAT", "improwizuję wokół tematu", "BĘBNY SKOŃCZYŁY: DOGRYWAM FRAZĘ TEMATU"};
+            const int st = std::clamp(proc.uiThemeState.load(), 0, 4);
             if (st > 0) t = juce::String(juce::CharPointer_UTF8(ts[st])) + juce::String(juce::CharPointer_UTF8(" · takt ")) + juce::String(proc.uiThemeBar.load()) + "/" + juce::String(proc.theme.get().bars) + juce::String(juce::CharPointer_UTF8("  ·  cytaty ")) + juce::String(proc.uiThemeQuotes.load()) + juce::String(juce::CharPointer_UTF8("  ·  ")) + t;
         }
         lStan.setText(t, juce::dontSendNotification);
