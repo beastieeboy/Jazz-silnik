@@ -218,6 +218,33 @@ int main(int argc, char** argv) {
         int saxAfter = 0; for (long t : fills) { for (auto& e : ec) if (e.key / 128 == 4 && e.t >= t - long(0.03 * sr) && e.t - t < long(0.4 * sr)) { ++saxAfter; break; } }
         std::printf("  fortepian (prowadzi) na zawołanie bębnów: %d razy, wszedł zaraz po przejściu %d/%zu\n", qc->uiCues.load(), saxAfter, fills.size());
         check(qc->uiCues.load() + saxAfter >= 4, "prowadzący nie odpowiada bębnom");
+        // TEMAT Z PLIKU: własna 8-taktowa melodia testowa, fortepian ma ją zagrać w 1. chorusie i cytować później
+        {
+            juce::MidiMessageSequence mel; const int tpq = 480;
+            struct TN { double t, l; int p; };
+            const TN tn[] = {{0,1,64},{1,1,67},{2,2,72},{4,1.5,71},{5.5,0.5,69},{6,2,67},{8,1,65},{9,1,69},{10,2,74},{12,3,72},{16,1,64},{17,1,67},{18,1.5,72},{19.5,0.5,74},{20,4,76},
+                             {24,1,74},{25,1,72},{26,2,69},{28,2,67},{30,2,65},{32,1,64},{33,1,62},{34,2,60},{36,4,67},{40,1,72},{41,1,71},{42,2,69},{44,3,67},{48,1,65},{49,1,64},{50,2,62},{52,4,60}};
+            for (auto& x : tn) { mel.addEvent(juce::MidiMessage::noteOn(1, x.p, juce::uint8(90)), x.t * tpq); mel.addEvent(juce::MidiMessage::noteOff(1, x.p), (x.t + x.l) * tpq - 1); }
+            mel.updateMatchedPairs(); juce::MidiFile mf; mf.setTicksPerQuarterNote(tpq); mf.addTrack(mel);
+            auto tf = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("SKJ_temat_testowy.mid"); tf.deleteFile();
+            { juce::FileOutputStream os(tf); mf.writeTo(os); }
+            std::unique_ptr<SekcjaJazzProcessor> qt; FakeHead ht; mk(qt, ht);
+            qt->apvts.getParameter(skj::id::forma)->setValueNotifyingHost(0.f);
+            qt->apvts.getParameter(skj::id::cytaty)->setValueNotifyingHost(1.f);
+            qt->setProgressionText("Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 | Fmaj7 | Fm6 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
+            juce::String err; const auto info = qt->theme.load(tf, err);
+            std::vector<Ev> et; runLive(*qt, 48, false, et, nullptr, nullptr);
+            const double spbT = 0.6; int found = 0, total = 0;
+            for (auto& x : tn) { ++total; for (auto& e : et) if (e.key / 128 == 4 && (e.key % 128) % 12 == x.p % 12 && std::fabs(e.t / sr - x.t * spbT) < 0.45 * spbT) { ++found; break; } }
+            int lead2 = 0; for (auto& e : et) if (e.key / 128 == 4 && e.t / sr > 16 * 4 * spbT) ++lead2;
+            std::printf("  temat z pliku: %s%s, w 1. chorusie zagrane %d/%d nut tematu, cytaty później %d, fortepian po temacie %d nut\n",
+                        info.toRawUTF8(), err.toRawUTF8(), found, total, qt->uiThemeQuotes.load(), lead2);
+            check(err.isEmpty() && qt->theme.get().bars == 14, "temat nie wczytany albo zła długość");
+            check(found * 10 >= total * 8, "fortepian nie gra tematu z pliku");
+            check(qt->uiThemeQuotes.load() >= 1, "brak cytatów tematu w solówkach");
+            check(lead2 > 20, "po temacie fortepian milczy");
+            tf.deleteFile();
+        }
     }
     // stan: progresja przeżywa zapis
     proc.setProgressionText("Dm9 | G13sus"); juce::MemoryBlock mb; proc.getStateInformation(mb);

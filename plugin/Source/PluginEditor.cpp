@@ -152,11 +152,36 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     tLos.setColour(juce::ToggleButton::tickColourId, T::amber); addAndMakeVisible(tLos); aLos = std::make_unique<BA>(proc.apvts, id::losowyStart, tLos);
     tReag.setColour(juce::ToggleButton::tickColourId, T::amber); addAndMakeVisible(tReag); aReag = std::make_unique<BA>(proc.apvts, id::saksReaguje, tReag);
     lStan.setFont(juce::FontOptions(13.f, juce::Font::bold)); lStan.setColour(juce::Label::textColourId, T::amber); addAndMakeVisible(lStan);
+    // TEMAT z pliku MIDI
+    addAndMakeVisible(bTemat); addAndMakeVisible(bTematX);
+    tTemat.setColour(juce::ToggleButton::tickColourId, T::teal); addAndMakeVisible(tTemat); aTemat = std::make_unique<BA>(proc.apvts, id::tematGraj, tTemat);
+    sCyt.setSliderStyle(juce::Slider::LinearHorizontal); sCyt.setTextBoxStyle(juce::Slider::TextBoxRight, false, 52, 22); sCyt.setColour(juce::Slider::trackColourId, T::teal);
+    addAndMakeVisible(sCyt); aCyt = std::make_unique<SA>(proc.apvts, id::cytaty, sCyt); sCyt.updateText();
+    lCyt.setText(juce::String(juce::CharPointer_UTF8("CYTATY TEMATU W SOLÓWKACH")), juce::dontSendNotification); lCyt.setFont(juce::FontOptions(12.f, juce::Font::bold)); lCyt.setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(lCyt);
+    lTemat.setFont(juce::FontOptions(13.f, juce::Font::bold)); addAndMakeVisible(lTemat);
+    bTemat.onClick = [this] {
+        chooser = std::make_unique<juce::FileChooser>(juce::String(juce::CharPointer_UTF8("Melodia tematu (plik MIDI, od 1. taktu formy)")), juce::File(), "*.mid;*.midi");
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) {
+            const auto f = fc.getResult(); if (!f.existsAsFile()) return;
+            themeErr = {}; themeInfo = proc.theme.load(f, themeErr); refreshThemeLabel();
+        });
+    };
+    bTematX.onClick = [this] { proc.theme.clear(); themeInfo = {}; themeErr = {}; refreshThemeLabel(); };
+    if (proc.theme.has()) { const auto& d = proc.theme.get(); themeInfo = juce::String(juce::CharPointer_UTF8(d.name)) + juce::String(juce::CharPointer_UTF8(" · ")) + juce::String(d.bars) + juce::String(juce::CharPointer_UTF8(" taktów · ")) + juce::String(d.count) + " nut"; }
+    refreshThemeLabel();
 
-    setSize(1090, 760);
+    setSize(1090, 800);
     startTimerHz(30);
 }
 SekcjaJazzEditor::~SekcjaJazzEditor() { setLookAndFeel(nullptr); }
+
+void SekcjaJazzEditor::refreshThemeLabel() {
+    if (themeErr.isNotEmpty()) { lTemat.setColour(juce::Label::textColourId, T::pink); lTemat.setText(juce::String(juce::CharPointer_UTF8("✗ Nie wczytano tematu: ")) + themeErr, juce::dontSendNotification); return; }
+    if (!proc.theme.has()) { lTemat.setColour(juce::Label::textColourId, T::dim); lTemat.setText(juce::String(juce::CharPointer_UTF8("Brak tematu: fortepian improwizuje na formie")), juce::dontSendNotification); return; }
+    const int tb = proc.theme.get().bars, fb = std::max(1, proc.uiProgBars.load());
+    lTemat.setColour(juce::Label::textColourId, tb == fb ? T::teal : T::amber);
+    lTemat.setText(juce::String(juce::CharPointer_UTF8("✓ TEMAT: ")) + themeInfo + (tb == fb ? juce::String(juce::CharPointer_UTF8(" · zgodny z formą")) : juce::String(juce::CharPointer_UTF8(" · uwaga: forma ma ")) + juce::String(fb) + juce::String(juce::CharPointer_UTF8(" t., temat liczony od startu"))), juce::dontSendNotification);
+}
 
 void SekcjaJazzEditor::applyProgression() {
     int bars = 0;
@@ -183,13 +208,19 @@ void SekcjaJazzEditor::timerCallback() {
         lLat.setText(juce::String(juce::CharPointer_UTF8("RTL ")) + juce::String(proc.uiLatMs.load(), 1) + " ms" + (proc.apvts.getRawParameterValue(id::latencja)->load() > 0.5f ? juce::String(juce::CharPointer_UTF8(" · zespół gra o tyle wcześniej")) : juce::String(juce::CharPointer_UTF8(" · wyłączone")))
                      + juce::String(juce::CharPointer_UTF8("  ·  tempo ")) + (m > 1.5f ? juce::String("double time") : m < 0.75f ? juce::String("half time") : juce::String(juce::CharPointer_UTF8("×1"))), juce::dontSendNotification); }
     {   // stan utworu: forma, chorus, sekcja, kto prowadzi, reakcje
-        static const char* modes[] = {"temat", "solo saksu", "chorus fortepianu i gitary", "wymiana"};
+        static const char* modes[] = {"temat", "solo fortepianu", "Rhodes sam, fortepian czeka", "wymiana z bębnami"};
         const int f = proc.uiForm.load();
         juce::String t = f >= 0 ? juce::String(juce::CharPointer_UTF8(skj::kForms[f].name)) : juce::String("progresja z pola");
         if (proc.uiPlaying.load() > 0) t << juce::String(juce::CharPointer_UTF8("  ·  chorus ")) << proc.uiChorus.load() << juce::String(juce::CharPointer_UTF8("  ·  sekcja ")) << juce::String::charToString(proc.uiSection.load())
                                          << juce::String(juce::CharPointer_UTF8("  ·  ")) << modes[std::clamp(proc.uiChorusMode.load(), 0, 3)];
         t << juce::String(juce::CharPointer_UTF8("  ·  na zawołanie ")) << proc.uiCues.load() << juce::String(juce::CharPointer_UTF8("  ·  reakcje ")) << proc.uiStabs.load() << juce::String(juce::CharPointer_UTF8("  ·  przejścia ")) << proc.uiFills.load();
+        if (proc.theme.has() && proc.uiPlaying.load() > 0) {
+            static const char* ts[] = {"", "GRAM TEMAT", "CYTUJĘ TEMAT", "improwizuję wokół tematu"};
+            const int st = std::clamp(proc.uiThemeState.load(), 0, 3);
+            if (st > 0) t = juce::String(juce::CharPointer_UTF8(ts[st])) + juce::String(juce::CharPointer_UTF8(" · takt ")) + juce::String(proc.uiThemeBar.load()) + "/" + juce::String(proc.theme.get().bars) + juce::String(juce::CharPointer_UTF8("  ·  cytaty ")) + juce::String(proc.uiThemeQuotes.load()) + juce::String(juce::CharPointer_UTF8("  ·  ")) + t;
+        }
         lStan.setText(t, juce::dontSendNotification);
+        if (proc.theme.has()) { static int lastFb = -1; const int fb = proc.uiProgBars.load(); if (fb != lastFb) { lastFb = fb; refreshThemeLabel(); } }
     }
     { const int ln = proc.uiLastNote.load();
       lWejscie.setText(juce::String(juce::CharPointer_UTF8("wejście: MIDI ")) + juce::String(proc.uiMidiHits.load()) + "  ·  audio " + juce::String(proc.uiAudioHits.load())
@@ -262,7 +293,7 @@ void SekcjaJazzEditor::resized() {
     }
     auto colA = r.removeFromLeft(580); r.removeFromLeft(10);
     rSetup = r; rKontakt = {};
-    rProg = colA.removeFromTop(214); colA.removeFromTop(10); rKnobs = colA;
+    rProg = colA.removeFromTop(300); colA.removeFromTop(10); rKnobs = colA;
     {
         auto p = rProg.reduced(14, 0).withTrimmedTop(26).withTrimmedBottom(8);
         auto top = p.removeFromTop(30);
@@ -276,7 +307,12 @@ void SekcjaJazzEditor::resized() {
         lReak.setBounds(f.removeFromTop(16)); sReak.setBounds(f.removeFromTop(26));
         p.removeFromTop(4);
         auto rr = p.removeFromTop(26); tReag.setBounds(rr.removeFromLeft(rr.getWidth() / 2 - 4)); rr.removeFromLeft(8); tLos.setBounds(rr);
-        p.removeFromTop(4); lStan.setBounds(p.removeFromTop(22));
+        p.removeFromTop(8);
+        auto tr = p.removeFromTop(44); auto tr1 = tr.removeFromLeft(350).withTrimmedTop(16);
+        bTemat.setBounds(tr1.removeFromLeft(168)); tr1.removeFromLeft(6); bTematX.setBounds(tr1.removeFromLeft(52)); tr1.removeFromLeft(6); tTemat.setBounds(tr1);
+        tr.removeFromLeft(12); lCyt.setBounds(tr.removeFromTop(16)); sCyt.setBounds(tr.removeFromTop(26));
+        lTemat.setBounds(p.removeFromTop(22));
+        p.removeFromTop(2); lStan.setBounds(p.removeFromTop(22));
     }
     {
         auto k = rKnobs.reduced(12, 0).withTrimmedTop(26).withTrimmedBottom(8);

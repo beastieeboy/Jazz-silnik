@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AudioDrums.h"
 #include "Forms.h"
+#include "Theme.h"
 #include "jazz/jazz.h"
 
 // Sekcja Krzemowa Jazz: bębny MIDI na wejściu -> pianista (centrum zespołu) -> bas, saks, odpowiedzi fortepianu, gitara z Kontakta.
@@ -53,6 +54,8 @@ namespace id {
     inline constexpr const char* feel = "feel";
     inline constexpr const char* wirtuozeria = "wirtuozeria";
     inline constexpr const char* bpmProjektu = "bpmProjektu";
+    inline constexpr const char* tematGraj = "tematGraj";
+    inline constexpr const char* cytaty = "cytaty";
     inline constexpr const char* tempoTryb = "tempoTryb";
     inline constexpr const char* latencja = "latencja";
     inline constexpr const char* interfejs = "interfejs";
@@ -115,7 +118,7 @@ public:
 private:
     void parameterChanged(const juce::String& pid, float) override {
         if (pid != skj::id::zmianaSekcji && pid != skj::id::przepuscBebny && pid != skj::id::wyjscie && pid != skj::id::kanalBebnow
-            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && !juce::String(pid).startsWith("nuta") && pid != skj::id::uczNute && pid != skj::id::czuloscAudio && pid != skj::id::reakcja && pid != skj::id::losowyStart && pid != skj::id::bpmProjektu && pid != skj::id::tempoTryb && pid != skj::id::latencja && pid != skj::id::interfejs) configDirty.store(true);   // break nie resetuje zespołu
+            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && !juce::String(pid).startsWith("nuta") && pid != skj::id::uczNute && pid != skj::id::czuloscAudio && pid != skj::id::reakcja && pid != skj::id::losowyStart && pid != skj::id::tematGraj && pid != skj::id::cytaty && pid != skj::id::bpmProjektu && pid != skj::id::tempoTryb && pid != skj::id::latencja && pid != skj::id::interfejs) configDirty.store(true);   // break nie resetuje zespołu
     }
     jazz::BandConfig buildConfig() const;
     void flush(juce::MidiBuffer& midi, int offset);
@@ -127,6 +130,10 @@ private:
     void reactToHit(double hp, int note, int vel);
     int role = 0;                          // filtr wyjścia (0 = cały zespół)
     int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
+public:
+    skj::ThemeStore theme; std::atomic<int> uiProgBars{0}, uiThemeState{0}, uiThemeBar{0}, uiThemeQuotes{0}, uiThemeNotes{0};   // 0 brak, 1 gram temat, 2 cytat, 3 improwizacja wokół
+private:
+    int songStartBar = 0; double quoteUntil = -1e9; void planTheme(int bar);
     jazz::EventBuffer<256> cueBuf; void cueSax(double at, float energy, double bpm, bool force = false); double curBpm = 100;
     bool stoppedEarly = false;
     bool tempoJump = false; int blockSize = 512; double curMult = 1.0; int multVotes = 0; double multCand = 1.0;
