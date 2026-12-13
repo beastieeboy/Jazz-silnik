@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SekcjaKrzemowaJazz VERSION 0.1.0)
+project(SekcjaKrzemowaJazz VERSION 0.2.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
@@ -39,7 +39,7 @@ juce_add_plugin(SekcjaKrzemowaJazz
 set(SKJ_SOURCES Source/PluginProcessor.cpp Source/PluginEditor.cpp)
 target_sources(SekcjaKrzemowaJazz PRIVATE ${SKJ_SOURCES})
 target_include_directories(SekcjaKrzemowaJazz PRIVATE Source ${CMAKE_CURRENT_SOURCE_DIR}/../include)
-target_compile_definitions(SekcjaKrzemowaJazz PUBLIC SKJ_VERSION="0.1.0"
+target_compile_definitions(SekcjaKrzemowaJazz PUBLIC SKJ_VERSION="${PROJECT_VERSION}"
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(SekcjaKrzemowaJazz
     PRIVATE juce::juce_audio_utils
@@ -51,7 +51,7 @@ if(SKJ_BUILD_TESTS)
     juce_add_console_app(SKJ_PluginTest PRODUCT_NAME "SKJ_PluginTest")
     target_sources(SKJ_PluginTest PRIVATE tests/PluginTest.cpp ${SKJ_SOURCES})
     target_include_directories(SKJ_PluginTest PRIVATE Source ${CMAKE_CURRENT_SOURCE_DIR}/../include)
-    target_compile_definitions(SKJ_PluginTest PRIVATE SKJ_VERSION="0.1.0" SKJ_NO_PLUGIN_ENTRY=1
+    target_compile_definitions(SKJ_PluginTest PRIVATE SKJ_VERSION="${PROJECT_VERSION}" SKJ_NO_PLUGIN_ENTRY=1
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_STANDALONE_APPLICATION=0)
     target_link_libraries(SKJ_PluginTest PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
 endif()

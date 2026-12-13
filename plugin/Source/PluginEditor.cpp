@@ -152,6 +152,7 @@ void SekcjaJazzEditor::paint(juce::Graphics& g) {
         g.setGradientFill(gr); g.fillRoundedRectangle(float(r.getX()), float(r.getBottom() - 3), 330.f, 3.f, 1.5f);
         g.setColour(T::teal); g.setFont(juce::FontOptions(24.f, juce::Font::bold)); g.drawText("SEKCJA KRZEMOWA", r.removeFromLeft(236), juce::Justification::centredLeft);
         g.setColour(T::text); g.setFont(juce::FontOptions(24.f)); g.drawText("JAZZ", r.removeFromLeft(80), juce::Justification::centredLeft);
+        g.setColour(T::amber); g.setFont(juce::FontOptions(15.f, juce::Font::bold)); g.drawText("v" SKJ_VERSION, r.removeFromLeft(70).withTrimmedTop(6), juce::Justification::centredLeft);
         int plState = proc.uiPlaying.load(); bool pl = plState != 0; float sw = proc.uiSwing.load();
         static const char* dnRaw[3] = {"rzadko", "średnio", "gęsto"};
         juce::String st = pl ? juce::String(plState == 2 ? juce::String(juce::CharPointer_UTF8("NA ŻYWO  ·  ")) : juce::String()) + juce::String(proc.uiBpm.load(), 1) + juce::String(juce::CharPointer_UTF8(" BPM  ·  ")) + (sw > 0.52f ? "swing " + juce::String(juce::roundToInt(sw * 100)) + "%" : juce::String("straight"))
