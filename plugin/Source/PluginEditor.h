@@ -40,11 +40,11 @@ private:
     Num ksOpen, ksMute, ksSlideIn, ksDown, ksUp, gNajnizsza, gRejestr;
     juce::ToggleButton tComp{"Pianista"}, tBas{"Bas"}, tSaks{"Saksofon"}, tOdp{"Odpowiedzi"}, tGit{"Gitara"}, tProw{"Pianista prowadzi"}, tPass{juce::String(juce::CharPointer_UTF8("Przepuść bębny"))}, tTempo{juce::String(juce::CharPointer_UTF8("Łap tempo"))};
     juce::TextButton bSection{"BREAK / ZMIANA SEKCJI"}, bApply{"Zastosuj"};
-    juce::ComboBox cBas, cRola, cPreset, cZegar, cWyjscie, cKanal;
+    juce::ComboBox cBas, cRola, cPreset, cZegar, cWyjscie, cKanal, cZrodlo; juce::Slider sCzul; juce::Label lZrodlo, lCzul, lWejscie; std::unique_ptr<SA> aCzul;
     juce::TextEditor progEdit;
     juce::Label progStatus, lBas, lRola, lZegar, lWyjscie, lKanal;
     std::unique_ptr<BA> aComp, aBas, aSaks, aOdp, aGit, aProw, aPass, aSection;
-    std::unique_ptr<CA> aBasTryb, aRola, aZegar, aWyjscie, aKanal; std::unique_ptr<BA> aTempo;
+    std::unique_ptr<CA> aBasTryb, aRola, aZegar, aWyjscie, aKanal, aZrodlo; std::unique_ptr<BA> aTempo;
     juce::Rectangle<int> rHeader, rBand, rProg, rKnobs, rKontakt;
     int lastHits[5]{}; float glow[5]{}; float drumGlow = 0; int lastDrum = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SekcjaJazzEditor)

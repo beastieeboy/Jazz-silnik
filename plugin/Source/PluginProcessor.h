@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "AudioDrums.h"
 #include "jazz/jazz.h"
 
 // Sekcja Krzemowa Jazz: bębny MIDI na wejściu -> pianista (centrum zespołu) -> bas, saks, odpowiedzi fortepianu, gitara z Kontakta.
@@ -32,6 +33,8 @@ namespace id {
     inline constexpr const char* tempoZBebnow = "tempoZBebnow";
     inline constexpr const char* wyjscie = "wyjscie";
     inline constexpr const char* kanalBebnow = "kanalBebnow";
+    inline constexpr const char* zrodloBebnow = "zrodloBebnow";
+    inline constexpr const char* czuloscAudio = "czuloscAudio";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -53,7 +56,10 @@ public:
 
     void prepareToPlay(double sampleRate, int) override;
     void releaseResources() override {}
-    bool isBusesLayoutSupported(const BusesLayout& l) const override { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
+    bool isBusesLayoutSupported(const BusesLayout& l) const override {
+        const auto in = l.getMainInputChannelSet();
+        return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo() && (in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono());
+    }
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -82,12 +88,12 @@ public:
     std::atomic<float> uiSwing{0.5f}, uiBpm{0.f};
     std::atomic<int> uiBar{-1}, uiDensity{0}, uiDrumHits{0}, uiPlaying{0}, uiBassPush{0};
     std::atomic<int> uiChannelHits[5]{};
-    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0};
+    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiAudioHits{0}, uiMidiHits{0};
 
 private:
     void parameterChanged(const juce::String& pid, float) override {
         if (pid != skj::id::zmianaSekcji && pid != skj::id::przepuscBebny && pid != skj::id::wyjscie && pid != skj::id::kanalBebnow
-            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow) configDirty.store(true);   // break nie resetuje zespołu
+            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && pid != skj::id::czuloscAudio) configDirty.store(true);   // break nie resetuje zespołu
     }
     jazz::BandConfig buildConfig() const;
     void flush(juce::MidiBuffer& midi, int offset);
@@ -105,6 +111,6 @@ private:
     char progBuf[2048] = {0};           // kopia do parsowania w wątku audio
     double sr = 48000.0;
     // zegar na żywo (transport stoi, gra bębniarz)
-    bool liveRunning = false; double liveBpm = 100, livePpq = 0, liveSec = 0, silentSec = 0, lastHitSec = -1; double onsets[12]{}; int nOn = 0, tempoTick = 0; double snareEven = 0; int snareN = 0;
+    bool liveRunning = false; double liveBpm = 100, livePpq = 0, liveSec = 0, silentSec = 0, lastHitSec = -1; skj::AudioDrums audioDrums; double clockSec = 0; double lastMidiHitSec = -100; double onsets[12]{}; int nOn = 0, tempoTick = 0; double snareEven = 0; int snareN = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SekcjaJazzProcessor)
 };

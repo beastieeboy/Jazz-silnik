@@ -1,3 +1,4 @@
+#include <vector>
 // Test wtyczki offline: udaje REAPER-a (transport + bębny MIDI na wejściu), sprawdza wyjście MIDI i robi zrzut okna.
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
@@ -96,6 +97,39 @@ int main(int argc, char** argv) {
         }
         check(chans.size() == 1 && *chans.begin() == 1, "tryb 'tylko bas' wysyła na innych kanałach");
         std::printf("  tryb tylko bas: kanały wyjścia %d\n", chans.empty() ? 0 : *chans.begin());
+    }
+    // AUDIO: bębny jako dźwięk na wejściu ścieżki (bez MIDI), transport stoi, 100 BPM
+    {
+        SekcjaJazzProcessor ap; FakeHead h3; h3.playing = false; h3.bpm = 120; ap.setPlayHead(&h3);
+        ap.setPlayConfigDetails(2, 2, sr, bs); ap.prepareToPlay(sr, bs);
+        const double bpmA = 100, spb = 60.0 / bpmA; const int total = int(24 * 4 * spb * sr);
+        std::vector<float> sig(size_t(total) + 1, 0.f); juce::Random rnd(7);
+        int kicks = 0, snares = 0;
+        for (double t = 0; t < total / sr - 1; t += spb / 2) {   // ósemki
+            const int beatIdx = int(std::round(t / spb * 2)); const int i0 = int(t * sr);
+            const bool kick = beatIdx % 8 == 0 || beatIdx % 8 == 4, snare = beatIdx % 8 == 2 || beatIdx % 8 == 6;
+            for (int i = 0; i < int(0.25 * sr) && i0 + i < total; ++i) {
+                const float tt = float(i / sr); float x = 0;
+                x += 0.08f * (rnd.nextFloat() * 2 - 1) * std::exp(-tt * 60.f) * 0.5f;                          // hi-hat (szum)
+                if (kick) x += 0.8f * std::sin(2 * 3.14159f * (55.f + 80.f * std::exp(-tt * 40.f)) * tt) * std::exp(-tt * 12.f);
+                if (snare) x += 0.5f * (rnd.nextFloat() * 2 - 1) * std::exp(-tt * 25.f) + 0.3f * std::sin(2 * 3.14159f * 200.f * tt) * std::exp(-tt * 30.f);
+                sig[size_t(i0 + i)] += x;
+            }
+            kicks += kick; snares += snare;
+        }
+        int bandNotes = 0;
+        for (int p = 0; p + bs <= total; p += bs) {
+            juce::AudioBuffer<float> ab(2, bs); for (int c = 0; c < 2; ++c) ab.copyFrom(c, 0, sig.data() + p, bs);
+            juce::MidiBuffer midi; ap.processBlock(ab, midi);
+            for (const auto m : midi) if (m.getMessage().isNoteOn()) ++bandNotes;
+            check(ab.getMagnitude(0, bs) == 0.f, "wtyczka przepuszcza audio bębnów na wyjście");
+        }
+        std::printf("  audio: wykryte uderzenia %d (stopa %d + werbel %d + hi-hat), nuty zespołu %d, tempo %.1f (bębniarz 100), werbel na 2 i 4: %.2f\n",
+                    ap.uiAudioHits.load(), kicks, snares, bandNotes, ap.uiBpm.load(), ap.uiSnareOnBackbeat.load());
+        check(ap.uiAudioHits.load() >= kicks + snares, "za mało uderzeń z audio");
+        check(bandNotes > 100, "zespół nie gra z bębnów audio");
+        check(std::fabs(ap.uiBpm.load() - 100.0) < 3.0, "tempo z audio nie złapane");
+        check(ap.uiSnareOnBackbeat.load() > 0.8f, "z audio werbel nie na 2 i 4");
     }
     // stan: progresja przeżywa zapis
     proc.setProgressionText("Dm9 | G13sus"); juce::MemoryBlock mb; proc.getStateInformation(mb);
