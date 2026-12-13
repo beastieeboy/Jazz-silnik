@@ -50,6 +50,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
     }
     l.add(std::make_unique<APF>(P(id::reakcja), "Reakcja na bębny", juce::NormalisableRange<float>(0.f, 1.f), 0.7f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
     l.add(std::make_unique<APC>(P(id::akordy), juce::String(juce::CharPointer_UTF8("Akordy (kanał 1)")), juce::StringArray{juce::String(juce::CharPointer_UTF8("Rhodes: staccato akordy")), juce::String(juce::CharPointer_UTF8("Pady: długie akordy"))}, 0));
+    l.add(std::make_unique<APC>(P(id::bezTematu), juce::String(juce::CharPointer_UTF8("Gdy nie wybrano tematu")), juce::StringArray{juce::String(juce::CharPointer_UTF8("Losowy temat Chopina")), juce::String(juce::CharPointer_UTF8("Fortepian improwizuje")), juce::String(juce::CharPointer_UTF8("Fortepian milczy"))}, 0));
     l.add(std::make_unique<APB>(P(id::tematGraj), juce::String(juce::CharPointer_UTF8("Graj temat z pliku")), true));
     l.add(std::make_unique<APF>(P(id::cytaty), juce::String(juce::CharPointer_UTF8("Cytaty tematu w solówkach")), juce::NormalisableRange<float>(0.f, 1.f), 0.45f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
     l.add(std::make_unique<APB>(P(id::bpmProjektu), juce::String(juce::CharPointer_UTF8("BPM projektu (½ / 1 / 2×)")), true));
@@ -173,6 +174,12 @@ void SekcjaJazzProcessor::startSong(double ppqStart) {
     band.init(c);
     if (int(apvts.getRawParameterValue(id::forma)->load()) == 1 && vary) lastFormaSel = -1;   // losuj standard od nowa
     applyProgression();
+    if (!userTheme.load() && int(apvts.getRawParameterValue(id::bezTematu)->load()) == 0 && apvts.getRawParameterValue(id::tematGraj)->load() > 0.5f) {
+        // bez wybranego tematu: losowy temat Chopina razem z jego akordami (melodia i sekcja grają tę samą formę)
+        const int i = songRng.range(0, skj::kNumBuiltinThemes - 1); const auto& b = skj::kBuiltinThemes[i];
+        theme.loadNotes(b.name, b.notes, b.count, b.bars, true); themeAuto = true; uiAutoTheme = i;
+        band.setProgression(b.prog); uiProgBars = band.prog.n; uiForm = -1;
+    } else if (themeAuto.load() && !userTheme.load()) { theme.clear(); themeAuto = false; uiAutoTheme = -1; }
     // wejście saksu: od razu, po 2 / 4 taktach (intro fortepianu) albo z przedtaktem
     const double bar0 = std::floor(ppqStart / 4.0) * 4.0; songStartBar = int(bar0 / 4.0); quoteUntil = -1e9; codaEnd = -1; padHoldUntil = -1e9; padHasPrev = false; lastCuePpq = -1e9;
     static constexpr double starts[] = {0.5, 8.0 - 0.5, 16.0 - 0.5, 16.5, 2.0, 32.0 - 0.5};
@@ -219,7 +226,7 @@ void SekcjaJazzProcessor::planChorus(int bar) {
 juce::String SekcjaJazzProcessor::useBuiltinTheme(int i) {   // wątek okna albo odtwarzanie stanu
     if (i < 0 || i >= skj::kNumBuiltinThemes) return {};
     const auto& b = skj::kBuiltinThemes[i];
-    builtinTheme = i;
+    builtinTheme = i; userTheme = true; themeAuto = false;
     if (auto* f = apvts.getParameter(id::forma)) f->setValueNotifyingHost(0.f);   // akordy tematu, nie losowy standard
     setProgressionText(juce::String(juce::CharPointer_UTF8(b.prog)));
     return theme.loadNotes(b.name, b.notes, b.count, b.bars);
@@ -287,7 +294,13 @@ void SekcjaJazzProcessor::padBar(int bar) {
 }
 
 void SekcjaJazzProcessor::planTheme(int bar) {
-    if (!theme.has() || apvts.getRawParameterValue(id::tematGraj)->load() < 0.5f) { uiThemeState = 0; return; }
+    if (!theme.has() || apvts.getRawParameterValue(id::tematGraj)->load() < 0.5f) {
+        uiThemeState = 0; band.unlockLeadMotif();
+        if (int(apvts.getRawParameterValue(id::bezTematu)->load()) == 2) {   // bez tematu fortepian milczy
+            const int lc = band.leadChannel(); int k = 0; for (int i = 0; i < planned.n; ++i) if (planned.e[i].ch != lc) planned.e[k++] = planned.e[i]; planned.n = k;
+        }
+        return;
+    }
     const auto& T = theme.get();
     const int n = std::max(1, band.prog.n);
     const int pos = ((bar % n) + n) % n;
@@ -350,6 +363,14 @@ void SekcjaJazzProcessor::planTheme(int bar) {
     }
     if (barStart < quoteUntil) { uiThemeState = 2; uiThemeBar = tb + 1; int k = 0; for (int i = 0; i < planned.n; ++i) if (!(planned.e[i].ch == ch && planned.e[i].ppq < quoteUntil)) planned.e[k++] = planned.e[i]; planned.n = k; return; }
     uiThemeState = 3; uiThemeBar = tb + 1;
+    if (tb % 4 == 0 || pos % 4 == 0) {   // improwizacja rozwija motyw tematu z tego miejsca formy (rytm + interwały)
+        const int i0 = T.firstIn(tb); double d[5]; int8_t iv[5]; int k = 0;
+        for (int i = i0; i < T.count && k < 5 && T.n[i].t < (tb + 2) * 4.0f; ++i, ++k) {
+            d[k] = std::clamp(double(i + 1 < T.count ? T.n[i + 1].t - T.n[i].t : T.n[i].len), 0.25, 2.0);
+            iv[k] = int8_t(k == 0 ? 0 : std::clamp(T.n[i].p - T.n[i - 1].p, -9, 9));
+        }
+        if (k >= 2) band.seedLeadMotif(d, iv, k);
+    }
     const float q = apvts.getRawParameterValue(id::cytaty)->load();
     if (chorusMode == 2 || tb + 2 > T.bars || T.firstIn(tb) == T.firstIn(tb + 2)) return;
     if ((pos % 4 == 0 || (pos > 0 && skj::allForms()[size_t(formIdx)].label.size() > size_t(pos) && skj::allForms()[size_t(formIdx)].label[size_t(pos)] != skj::allForms()[size_t(formIdx)].label[size_t(pos - 1)]))
@@ -364,6 +385,7 @@ void SekcjaJazzProcessor::planTheme(int bar) {
 }
 
 void SekcjaJazzProcessor::cueSax(double at, float energy, double bpm, bool force) {
+    if (!theme.has() && int(apvts.getRawParameterValue(id::bezTematu)->load()) == 2) return;
     if (apvts.getRawParameterValue(id::saksReaguje)->load() < 0.5f || chorusMode == 2 || uiThemeState.load() == 1 || at < quoteUntil) return;   // temat i cytat mają pierwszeństwo
     if (!force && at - lastCuePpq < 8.0) return;   // najwyżej jedna odpowiedź na 2 takty: fraza ma się wybrzmieć
     cueBuf.clear();

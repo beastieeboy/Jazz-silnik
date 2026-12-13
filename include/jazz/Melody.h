@@ -195,7 +195,7 @@ private:
     double waitBeats() { return 5.0 + rng_.uni() * (5.0 + 6.0 * (1.0 - cfg_.density)); }   // czeka ~1,5–4 takty: zwykle wcześniej zawołają go bębny
 
     template <class Prog> void phrase(double S, const Prog& prog, bool answerMode, double wa, double wb) {
-        if (cfg_.reactive && !answerMode && rng_.chance(0.25f + 0.35f * cfg_.virtuosity)) {   // tryb reaktywny: czasem zagrywki z rzędu; zwykle treściwa fraza z motywem (niżej)
+        if (cfg_.reactive && !answerMode && rng_.chance((0.25f + 0.35f * cfg_.virtuosity) * (motifLocked_ ? 0.4f : 1.f))) {   // tryb reaktywny: czasem zagrywki z rzędu; zwykle treściwa fraza z motywem (niżej)
             const float v = cfg_.virtuosity;
             double e = rng_.chance(0.45f * v) ? run(S, prog, 4 * rng_.range(1, 1 + int(v * 3))) : lick(S, prog, cfg_.density);
             const int extra = int(v * 3.0f * rng_.uni() + (rng_.chance(0.3f + 0.4f * cfg_.density) ? 1 : 0));   // dłuższe zdania przy wysokiej wirtuozerii
@@ -211,7 +211,7 @@ private:
         double durs[24]; int nd = 0;
         double maxBeats = answerMode ? std::min(4.0, wb - wa - 0.25) : beatsFor();
         const double kMaxPhrase = 13.0;   // ~3,5 taktu grania bez oddechu (z przebiegiem przed frazą < 4 takty)
-        bool reuse = !answerMode && motifN_ >= 2 && rng_.chance(0.6f);
+        bool reuse = !answerMode && motifN_ >= 2 && rng_.chance(motifLocked_ ? 0.85f : 0.6f);   // z tematem: rozwijamy jego motyw
         double tot = 0;
         maxBeats = std::min(maxBeats, 12.0);
         if (reuse || (answerMode && motifN_)) for (int i = 0; i < motifN_ && tot < maxBeats - 1; ++i) { durs[nd++] = motifDur_[i]; tot += motifDur_[i]; }
@@ -225,7 +225,7 @@ private:
         double last = answerMode ? std::max(0.5, std::min(1.5, wb - 0.25 - (S + tot))) : 1.5 + rng_.range(0, 3) * 0.5;   // fraza kończy się długą nutą
         if (!answerMode && tot + last > kMaxPhrase) last = std::max(1.0, kMaxPhrase - tot);
         if (nd < 20) { durs[nd++] = last; tot += last; }
-        if (!reuse && !answerMode) { motifN_ = std::min(nd - 1, 5); for (int i = 0; i < motifN_; ++i) motifDur_[i] = durs[i]; }
+        if (!reuse && !answerMode && !motifLocked_) { motifN_ = std::min(nd - 1, 5); for (int i = 0; i < motifN_; ++i) motifDur_[i] = durs[i]; }
 
         // 2. wysokości: łuk do szczytu (~60% frazy), mocne = dźwięki akordu/napięcia, słabe = skala
         int startP = std::clamp(lastPitch_ + rng_.range(-4, 4), lo() + 3, hi() - 7);
@@ -244,7 +244,7 @@ private:
                 if (i == nd - 1) p = nearest(desired, lo(), hi(), [&](int m) { int r = rel(c, m); return !isAvoid(c, m) && (isChordTone(c, m) ? (r != 0 || rng_.chance(0.2f)) : (r == 2)); }); // koniec frazy: 3/5/7/9
             } else p = nearest(desired, lo(), hi(), [&](int m) { return inScale(c, m); });
             if (p == prev && i > 0 && rng_.chance(0.7f)) { int q = scaleStep(c, p, desired >= p ? 1 : -1); if (q >= lo() && q <= hi() && (!strong || (fitsStrong(c, q) && !isAvoid(c, q)))) p = q; }
-            pitches[i] = p; if (!reuse && !answerMode && i < 5) motifInt_[i] = int8_t(i ? p - prev : 0);
+            pitches[i] = p; if (!reuse && !answerMode && !motifLocked_ && i < 5) motifInt_[i] = int8_t(i ? p - prev : 0);
             prev = p; t += durs[i];
         }
         int top = *std::max_element(pitches, pitches + nd);
@@ -320,6 +320,12 @@ private:
     MelodyConfig cfg_; Rng rng_{1}; Humanizer hum_;
     PNote N_[kMax]; int n_ = 0;
     double nextStart_ = 0.5, lastEnd_ = -10, emittedUntil_ = -10; int lastPitch_ = 64, lastLick_ = -1;
+    bool motifLocked_ = false;
+public:
+    // motyw z tematu utworu: improwizacja rozwija jego rytm i interwały zamiast losowych
+    void seedMotif(const double* d, const int8_t* iv, int n) { motifN_ = std::clamp(n, 0, 5); for (int i = 0; i < motifN_; ++i) { motifDur_[i] = d[i]; motifInt_[i] = iv[i]; } motifLocked_ = motifN_ >= 2; }
+    void unlockMotif() { motifLocked_ = false; }
+private:
     double motifDur_[6]{}; int8_t motifInt_[6]{}; int motifN_ = 0; int pauseCount_ = 0, barsSinceTrill_ = 4;
     friend class Band;
 };

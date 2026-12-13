@@ -47,6 +47,8 @@ public:
     void reseed(uint32_t seed, double leadStart) { DrumAnalyzer keep = drums; BandConfig c = cfg_; c.seed = seed; init(c); drums = keep; lead_.setStart(leadStart); }
     void setLeadDensity(float d) { cfg_.leadDensity = d; lead_.setDensity(d); }
     void leadRestUntil(double ppq) { lead_.restUntil(ppq); }
+    void seedLeadMotif(const double* d, const int8_t* iv, int n) { lead_.seedMotif(d, iv, n); }
+    void unlockLeadMotif() { lead_.unlockMotif(); }
     void leadStartAt(double ppq) { lead_.setStart(ppq); }
     // bębny „wołają” saksa: zagrywka od razu (od `at`), z feelingiem z analizy
     template <int Cap> bool cueLead(double at, float energy, double bpm, EventBuffer<Cap>& out, bool force = false) {

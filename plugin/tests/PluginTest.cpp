@@ -17,6 +17,7 @@ int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     int fails = 0; auto check = [&](bool c, const juce::String& m) { if (!c) { ++fails; std::printf("  FAIL: %s\n", m.toRawUTF8()); } };
     SekcjaJazzProcessor proc; FakeHead head; proc.setPlayHead(&head);
+    proc.apvts.getParameter(skj::id::bezTematu)->setValueNotifyingHost(proc.apvts.getParameter(skj::id::bezTematu)->convertTo0to1(1.f));   // stare testy: bez tematu = improwizacja
     const double sr = 48000; const int bs = 512; proc.setPlayConfigDetails(0, 2, sr, bs); proc.prepareToPlay(sr, bs);
     juce::AudioBuffer<float> audio(2, bs);
     std::map<int, int> onsPerCh, offsPerCh; std::set<int> gtrKs; int gtrLow = 0, firstBlockEvents = 0; int hanging = 0;
@@ -59,7 +60,7 @@ int main(int argc, char** argv) {
     check(hanging == 0, "wiszące nuty po stopie: " + juce::String(hanging));
     // NA ŻYWO: transport stoi (REAPER 120 BPM), bębniarz gra 104 BPM -> zespół musi grać i złapać tempo
     {
-        SekcjaJazzProcessor lp; FakeHead h2; h2.playing = false; h2.bpm = 120; lp.setPlayHead(&h2); lp.setPlayConfigDetails(0, 2, sr, bs); lp.prepareToPlay(sr, bs);
+        SekcjaJazzProcessor lp; FakeHead h2; h2.playing = false; h2.bpm = 120; lp.setPlayHead(&h2); lp.setPlayConfigDetails(0, 2, sr, bs); lp.prepareToPlay(sr, bs); lp.apvts.getParameter(skj::id::bezTematu)->setValueNotifyingHost(lp.apvts.getParameter(skj::id::bezTematu)->convertTo0to1(1.f));
         lp.apvts.getParameter(skj::id::bpmProjektu)->setValueNotifyingHost(0.f);   // swobodne łapanie tempa
         const double drumBpm = 104; double tBeat = 0; int liveNotes = 0, liveCh1 = 0; double sec = 0.0; const double spb = 60.0 / drumBpm;
         const int lb = int(32 * 4 * spb * sr / bs);
@@ -232,7 +233,7 @@ int main(int argc, char** argv) {
             qt->apvts.getParameter(skj::id::forma)->setValueNotifyingHost(0.f);
             qt->apvts.getParameter(skj::id::cytaty)->setValueNotifyingHost(1.f);
             qt->setProgressionText("Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 | Fmaj7 | Fm6 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
-            juce::String err; const auto info = qt->theme.load(tf, err);
+            juce::String err; const auto info = qt->theme.load(tf, err); qt->userTheme = true;
             std::vector<Ev> et; runLive(*qt, 96, false, et, nullptr, nullptr);
             const double spbT = 0.6; int found = 0, total = 0;
             for (auto& x : tn) { ++total; for (auto& e : et) if (e.key / 128 == 4 && (e.key % 128) % 12 == x.p % 12 && std::fabs(e.t / sr - x.t * spbT) < 0.45 * spbT) { ++found; break; } }
@@ -257,6 +258,14 @@ int main(int argc, char** argv) {
             f2.deleteFile();
             auto tplF = juce::File("/Users/grzegorzstec/Desktop/SPLICE AI/jazz/Szablon tematu - Fly Me to the Moon (akordy, 32 takty).mid");
             if (tplF.existsAsFile()) { SekcjaJazzProcessor qq; juce::String e3; qq.theme.load(tplF, e3); std::printf("  pusty szablon Fly Me: %s\n", e3.toRawUTF8()); check(e3.contains("pusty"), "pusty szablon wczytany jako temat"); }
+        }
+        // AUTO-TEMAT: nic nie wybrano -> losowy Chopin z jego akordami, fortepian gra temat
+        {
+            std::unique_ptr<SekcjaJazzProcessor> qa2; FakeHead ha2; mk(qa2, ha2);
+            std::vector<Ev> ea2; runLive(*qa2, 8, false, ea2, nullptr, nullptr);
+            const int ai = qa2->uiAutoTheme.load();
+            std::printf("  auto-temat: %s, forma %d t., stan %d\n", ai >= 0 ? skj::kBuiltinThemes[ai].name : "brak", qa2->uiProgBars.load(), qa2->uiThemeState.load());
+            check(ai >= 0 && qa2->uiProgBars.load() == skj::kBuiltinThemes[ai].bars && qa2->uiThemeNotes.load() > 8, "brak automatycznego tematu");
         }
         // KODA: bębny kończą w środku frazy tematu -> fortepian dogrywa frazę sam, reszta milknie
         {

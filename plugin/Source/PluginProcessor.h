@@ -57,6 +57,7 @@ namespace id {
     inline constexpr const char* bpmProjektu = "bpmProjektu";
     inline constexpr const char* tematGraj = "tematGraj";
     inline constexpr const char* akordy = "akordy";
+    inline constexpr const char* bezTematu = "bezTematu";
     inline constexpr const char* cytaty = "cytaty";
     inline constexpr const char* tempoTryb = "tempoTryb";
     inline constexpr const char* latencja = "latencja";
@@ -133,7 +134,7 @@ private:
     int role = 0;                          // filtr wyjścia (0 = cały zespół)
     int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
 public:
-    skj::ThemeStore theme; int builtinTheme = -1; juce::String useBuiltinTheme(int i); std::atomic<int> uiProgBars{0}, uiThemeState{0}, uiThemeBar{0}, uiThemeQuotes{0}, uiThemeNotes{0};   // 0 brak, 1 gram temat, 2 cytat, 3 improwizacja wokół
+    skj::ThemeStore theme; int builtinTheme = -1; std::atomic<bool> themeAuto{false}, userTheme{false}; std::atomic<int> uiAutoTheme{-1}; juce::String useBuiltinTheme(int i); std::atomic<int> uiProgBars{0}, uiThemeState{0}, uiThemeBar{0}, uiThemeQuotes{0}, uiThemeNotes{0};   // 0 brak, 1 gram temat, 2 cytat, 3 improwizacja wokół
 private:
     jazz::Voicing padPrev{}; bool padHasPrev = false; double padHoldUntil = -1e9; void padBar(int bar);
     bool themeLiteral = false; double codaEnd = -1; void startCoda(double now);

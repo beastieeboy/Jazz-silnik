@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SekcjaKrzemowaJazz VERSION 0.13.1)
+project(SekcjaKrzemowaJazz VERSION 0.14.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
