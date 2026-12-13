@@ -77,6 +77,7 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     setupKnob(miejsce, id::miejscePiano, "MIEJSCE DLA PIANO", T::teal);
     setupNum(ksOpen, id::ksOpen, "open"); setupNum(ksMute, id::ksMute, "palm mute"); setupNum(ksSlideIn, id::ksSlideIn, "slajd do nuty (trzymany)");
     setupNum(ksDown, id::ksSlideDown, juce::String(juce::CharPointer_UTF8("zjazd w dół"))); setupNum(ksUp, id::ksSlideUp, juce::String(juce::CharPointer_UTF8("zjazd w górę")));
+    setupNum(nStopa, id::nutaStopy, juce::String(juce::CharPointer_UTF8("NUTA STOPY (MIDI)"))); setupNum(nWerbel, id::nutaWerbla, juce::String(juce::CharPointer_UTF8("NUTA WERBLA (MIDI)")));
     setupNum(gNajnizsza, id::gitaraNajnizsza, juce::String(juce::CharPointer_UTF8("najniższa nuta"))); setupNum(gRejestr, id::gitaraRejestr, juce::String(juce::CharPointer_UTF8("środek rejestru")));
 
     juce::ToggleButton* tg[] = {&tComp, &tBas, &tSaks, &tOdp, &tGit};
@@ -125,7 +126,7 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     progStatus.setFont(juce::FontOptions(12.f)); progStatus.setColour(juce::Label::textColourId, T::dim); addAndMakeVisible(progStatus);
     { int bars = 0; SekcjaJazzProcessor::validateProgression(proc.getProgressionText(), &bars); progStatus.setText(juce::String(bars) + juce::String(juce::CharPointer_UTF8(" taktów w pętli")), juce::dontSendNotification); }
 
-    setSize(900, 720);
+    setSize(900, 770);
     startTimerHz(30);
 }
 SekcjaJazzEditor::~SekcjaJazzEditor() { setLookAndFeel(nullptr); }
@@ -143,7 +144,9 @@ void SekcjaJazzEditor::timerCallback() {
     for (int i = 0; i < 5; ++i) { int h = proc.uiChannelHits[i].load(); if (h != lastHits[i]) { glow[i] = 1.f; lastHits[i] = h; } glow[i] *= 0.88f; changed = true; }
     int d = proc.uiDrumHits.load(); if (d != lastDrum) { drumGlow = 1.f; lastDrum = d; } drumGlow *= 0.85f;
     if (changed) repaint(rHeader.getUnion(rBand));
-    lWejscie.setText(juce::String(juce::CharPointer_UTF8("wejście: MIDI ")) + juce::String(proc.uiMidiHits.load()) + "  ·  audio " + juce::String(proc.uiAudioHits.load()), juce::dontSendNotification);
+    { const int ln = proc.uiLastNote.load();
+      lWejscie.setText(juce::String(juce::CharPointer_UTF8("wejście: MIDI ")) + juce::String(proc.uiMidiHits.load()) + "  ·  audio " + juce::String(proc.uiAudioHits.load())
+                       + (ln >= 0 ? juce::String(juce::CharPointer_UTF8("  ·  ostatnia nuta ")) + juce::String(ln) + " (kan. " + juce::String(proc.uiLastCh.load()) + ")" : juce::String()), juce::dontSendNotification); }
 }
 
 void SekcjaJazzEditor::paint(juce::Graphics& g) {
@@ -242,7 +245,11 @@ void SekcjaJazzEditor::resized() {
         auto r5 = k.removeFromTop(44); int w5 = (r5.getWidth() - 16) / 3;
         auto e1 = r5.removeFromLeft(w5); lZrodlo.setBounds(e1.removeFromTop(16)); cZrodlo.setBounds(e1.removeFromTop(26)); r5.removeFromLeft(8);
         auto e2 = r5.removeFromLeft(w5); lCzul.setBounds(e2.removeFromTop(16)); sCzul.setBounds(e2.removeFromTop(26)); r5.removeFromLeft(8);
-        lWejscie.setBounds(r5.withTrimmedTop(16).withHeight(26));
+        k.removeFromTop(8);
+        auto r6 = k.removeFromTop(30); int w6 = (r6.getWidth() - 8) / 2;
+        auto f1 = r6.removeFromLeft(w6); nStopa.s.setBounds(f1.removeFromRight(150)); nStopa.l.setBounds(f1); r6.removeFromLeft(8);
+        auto f2 = r6.removeFromLeft(w6); nWerbel.s.setBounds(f2.removeFromRight(150)); nWerbel.l.setBounds(f2); r6.removeFromLeft(8);
+        k.removeFromTop(4); lWejscie.setBounds(k.removeFromTop(24));
     }
     {
         auto k = rKontakt.reduced(14, 0).withTrimmedTop(28).withTrimmedBottom(52);

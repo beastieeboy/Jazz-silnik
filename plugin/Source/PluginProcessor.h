@@ -34,6 +34,8 @@ namespace id {
     inline constexpr const char* wyjscie = "wyjscie";
     inline constexpr const char* kanalBebnow = "kanalBebnow";
     inline constexpr const char* zrodloBebnow = "zrodloBebnow";
+    inline constexpr const char* nutaStopy = "nutaStopy";
+    inline constexpr const char* nutaWerbla = "nutaWerbla";
     inline constexpr const char* czuloscAudio = "czuloscAudio";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -88,12 +90,12 @@ public:
     std::atomic<float> uiSwing{0.5f}, uiBpm{0.f};
     std::atomic<int> uiBar{-1}, uiDensity{0}, uiDrumHits{0}, uiPlaying{0}, uiBassPush{0};
     std::atomic<int> uiChannelHits[5]{};
-    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiAudioHits{0}, uiMidiHits{0};
+    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiAudioHits{0}, uiMidiHits{0}, uiLastNote{-1}, uiLastCh{0};
 
 private:
     void parameterChanged(const juce::String& pid, float) override {
         if (pid != skj::id::zmianaSekcji && pid != skj::id::przepuscBebny && pid != skj::id::wyjscie && pid != skj::id::kanalBebnow
-            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && pid != skj::id::czuloscAudio) configDirty.store(true);   // break nie resetuje zespołu
+            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && pid != skj::id::nutaStopy && pid != skj::id::nutaWerbla && pid != skj::id::czuloscAudio) configDirty.store(true);   // break nie resetuje zespołu
     }
     jazz::BandConfig buildConfig() const;
     void flush(juce::MidiBuffer& midi, int offset);

@@ -35,7 +35,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
     l.add(std::make_unique<APB>(P(id::tempoZBebnow), juce::String(juce::CharPointer_UTF8("Tempo z bębnów (na żywo)")), true));
     l.add(std::make_unique<APC>(P(id::wyjscie), juce::String(juce::CharPointer_UTF8("Wyjście")), juce::StringArray{juce::String(juce::CharPointer_UTF8("Cały zespół (kanały 1–5)")), "Tylko pianista (kanał 1)", "Tylko bas (kanał 1)", "Tylko saks (kanał 1)", "Tylko fortepian odp. (kanał 1)", "Tylko gitara (kanał 1)"}, 0));
     l.add(std::make_unique<APC>(P(id::zrodloBebnow), juce::String(juce::CharPointer_UTF8("Źródło bębnów")), juce::StringArray{"Auto (MIDI, a bez MIDI audio)", "Tylko MIDI", juce::String(juce::CharPointer_UTF8("Tylko audio (wejście ścieżki)"))}, 0));
-    l.add(std::make_unique<APF>(P(id::czuloscAudio), juce::String(juce::CharPointer_UTF8("Czułość audio")), juce::NormalisableRange<float>(0.f, 1.f), 0.5f));
+    l.add(std::make_unique<APF>(P(id::czuloscAudio), juce::String(juce::CharPointer_UTF8("Czułość audio")), juce::NormalisableRange<float>(0.f, 1.f), 0.5f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
+    l.add(std::make_unique<API>(P(id::nutaStopy), juce::String(juce::CharPointer_UTF8("Nuta stopy (MIDI)")), 0, 127, 36));
+    l.add(std::make_unique<API>(P(id::nutaWerbla), juce::String(juce::CharPointer_UTF8("Nuta werbla (MIDI)")), 0, 127, 38));
     l.add(std::make_unique<APC>(P(id::kanalBebnow), juce::String(juce::CharPointer_UTF8("Kanał bębnów")), juce::StringArray{"Wszystkie", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"}, 0));
     l.add(std::make_unique<APB>(P(id::przepuscBebny), juce::String(juce::CharPointer_UTF8("Przepuść bębny dalej")), false));
     return l;
@@ -113,6 +115,7 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     }
 
     juce::MidiBuffer drumsIn; drumsIn.swapWith(midi);
+    const int kickNote = int(apvts.getRawParameterValue(id::nutaStopy)->load()), snareNote = int(apvts.getRawParameterValue(id::nutaWerbla)->load());
     const bool passDrums = apvts.getRawParameterValue(id::przepuscBebny)->load() > 0.5f;
     if (passDrums) for (const auto m : drumsIn) midi.addEvent(m.getMessage(), m.samplePosition);
     const int drumCh = int(apvts.getRawParameterValue(id::kanalBebnow)->load());          // 0 = wszystkie
@@ -129,7 +132,12 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     struct Hit { int off, note, vel; }; Hit hits[256]; int nh = 0;
     for (const auto m : drumsIn) {
         const auto msg = m.getMessage();
-        if (msg.isNoteOn() && (drumCh == 0 || msg.getChannel() == drumCh) && nh < 256) hits[nh++] = {m.samplePosition, msg.getNoteNumber(), msg.getVelocity()};
+        if (msg.isNoteOn() && (drumCh == 0 || msg.getChannel() == drumCh) && nh < 256) {
+            int note = msg.getNoteNumber();
+            uiLastNote = note; uiLastCh = msg.getChannel();
+            if (note == kickNote) note = 36; else if (note == snareNote) note = 38;     // własna mapa (np. Trigger 2) -> GM
+            hits[nh++] = {m.samplePosition, note, msg.getVelocity()};
+        }
     }
     {   // źródło bębnów: Auto = MIDI, a gdy MIDI nie ma od 2 s, to audio
         const int src = int(apvts.getRawParameterValue(id::zrodloBebnow)->load());
