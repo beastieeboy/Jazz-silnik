@@ -53,13 +53,14 @@ int main(int argc, char** argv) {
     juce::String ks; for (int k : gtrKs) ks << k << " "; std::printf("  keyswitche gitary: %s\n", ks.toRawUTF8());
     for (int ch : {1, 2, 4}) check(onsPerCh[ch] > 20, "kanał " + juce::String(ch) + " prawie nie gra");
     check(onsPerCh[3] == 0, "saks gra, choć prowadzi fortepian");
-    check(onsPerCh[5] > 10, "gitara prawie nie gra");
-    check(gtrLow == 0, "gitara trafiła w klawisze patternów 40-43");
+    check(onsPerCh[5] == 0 && onsPerCh[3] == 0, "gitara albo saks dalej grają");
+    (void) gtrLow;
     check(firstBlockEvents <= 8, "wysyp nut na starcie: " + juce::String(firstBlockEvents));
     check(hanging == 0, "wiszące nuty po stopie: " + juce::String(hanging));
     // NA ŻYWO: transport stoi (REAPER 120 BPM), bębniarz gra 104 BPM -> zespół musi grać i złapać tempo
     {
         SekcjaJazzProcessor lp; FakeHead h2; h2.playing = false; h2.bpm = 120; lp.setPlayHead(&h2); lp.setPlayConfigDetails(0, 2, sr, bs); lp.prepareToPlay(sr, bs);
+        lp.apvts.getParameter(skj::id::bpmProjektu)->setValueNotifyingHost(0.f);   // swobodne łapanie tempa
         const double drumBpm = 104; double tBeat = 0; int liveNotes = 0, liveCh1 = 0; double sec = 0.0; const double spb = 60.0 / drumBpm;
         const int lb = int(32 * 4 * spb * sr / bs);
         for (int b = 0; b < lb; ++b) {
@@ -104,7 +105,7 @@ int main(int argc, char** argv) {
     }
     // AUDIO: bębny jako dźwięk na wejściu ścieżki (bez MIDI), transport stoi, 100 BPM
     {
-        SekcjaJazzProcessor ap; FakeHead h3; h3.playing = false; h3.bpm = 120; ap.setPlayHead(&h3);
+        SekcjaJazzProcessor ap; FakeHead h3; h3.playing = false; h3.bpm = 120; ap.setPlayHead(&h3); ap.apvts.getParameter(skj::id::bpmProjektu)->setValueNotifyingHost(0.f);
         ap.setPlayConfigDetails(2, 2, sr, bs); ap.prepareToPlay(sr, bs);
         const double bpmA = 100, spb = 60.0 / bpmA; const int total = int(24 * 4 * spb * sr);
         std::vector<float> sig(size_t(total) + 1, 0.f); juce::Random rnd(7);
@@ -141,6 +142,34 @@ int main(int argc, char** argv) {
         int quiet = 0; for (int b = 0; b < int(8 * 4 * 0.6 * sr / bs); ++b) { juce::MidiBuffer m; wp.processBlock(audio, m); for (const auto x : m) quiet += x.getMessage().isNoteOn(); hw.ppq += bs / sr * hw.bpm / 60.0; }
         std::printf("  Play bez bębnów (Auto): %d nut\n", quiet);
         check(quiet == 0, "na Play gra sam, nie czeka na bębny");
+    }
+    // BPM PROJEKTU: double / half time rozpoznane, latencja z tabeli RTL
+    {
+        auto runT = [&](double projBpm, double drumQuarterBpm, bool halfPattern, float& bpmOut, float& multOut, float& latOut) {
+            SekcjaJazzProcessor q; FakeHead h; h.playing = false; h.bpm = projBpm; q.setPlayHead(&h); q.setPlayConfigDetails(0, 2, sr, bs); q.prepareToPlay(sr, bs);
+            const double spb = 60.0 / drumQuarterBpm; double tb = 0;
+            for (int b = 0; b < int(16 * 4 * spb * sr / bs); ++b) {
+                juce::MidiBuffer midi; double s0 = b * double(bs) / sr, s1 = s0 + bs / sr;
+                while (tb * spb < s1) {
+                    if (tb * spb >= s0) {
+                        int off = juce::jlimit(0, bs - 1, int((tb * spb - s0) * sr)); double f = std::fmod(tb, 4.0);
+                        midi.addEvent(juce::MidiMessage::noteOn(10, 42, juce::uint8(70)), off);
+                        if (halfPattern) { if (f < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 36, juce::uint8(100)), off); if (std::fabs(f - 2.0) < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 38, juce::uint8(100)), off); }
+                        else { if (f < 0.01 || std::fabs(f - 2.0) < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 36, juce::uint8(100)), off); if (std::fabs(f - 1.0) < 0.01 || std::fabs(f - 3.0) < 0.01) midi.addEvent(juce::MidiMessage::noteOn(10, 38, juce::uint8(100)), off); }
+                    }
+                    tb += 0.5;
+                }
+                q.processBlock(audio, midi);
+            }
+            bpmOut = q.uiBpm.load(); multOut = q.uiMult.load(); latOut = q.uiLatMs.load();
+        };
+        float b1, m1, l1, b2, m2, l2, b3, m3, l3;
+        runT(100, 100, false, b1, m1, l1); runT(100, 200, false, b2, m2, l2); runT(100, 100, true, b3, m3, l3);
+        std::printf("  BPM projektu 100: normalnie %.1f (×%.1f), double time %.1f (×%.1f), half time %.1f (×%.1f), RTL %.1f ms (bufor %d, TNX)\n", b1, m1, b2, m2, b3, m3, l1, bs);
+        check(std::fabs(b1 - 100) < 3 && m1 == 1.f, "normalne tempo z projektu nie trzyma");
+        check(std::fabs(b2 - 200) < 6 && m2 == 2.f, "double time nie rozpoznany");
+        check(std::fabs(b3 - 50) < 2 && m3 == 0.5f, "half time nie rozpoznany");
+        check(std::fabs(l1 - (2 * bs + 120) / 48.0) < 0.1, "RTL nie z tabeli");
     }
     // FORMA: domyślnie losowy standard, chorusy idą dalej
     std::printf("  forma: %s, chorus %d, sekcja %c\n", proc.uiForm.load() >= 0 ? skj::kForms[proc.uiForm.load()].name : "pole", proc.uiChorus.load(), proc.uiSection.load());
@@ -182,6 +211,7 @@ int main(int argc, char** argv) {
         std::vector<Ev> ec; std::vector<long> acc, fills; runLive(*qc, 24, true, ec, &acc, &fills);
         int hit = 0; for (long t : acc) { for (auto& e : ec) if (e.key / 128 == 1 && e.t >= t && e.t - t < long(0.04 * sr)) { ++hit; break; } }
         int fhit = 0; for (long t : fills) { int c = 0; for (auto& e : ec) if ((e.key / 128 == 1 || e.key / 128 == 2) && std::abs(e.t - t) < long(0.05 * sr)) ++c; fhit += c >= 3; }
+        std::printf("  (tempo w teście reakcji %.1f ×%.1f)\n", qc->uiBpm.load(), qc->uiMult.load());
         std::printf("  reakcje: akcenty werbla %zu, akord fortepianu od razu po %d; przejścia %zu, zespół na raz po %d (licznik: reakcje %d, przejścia %d)\n", acc.size(), hit, fills.size(), fhit, qc->uiStabs.load(), qc->uiFills.load());
         check(hit * 2 >= int(acc.size()), "fortepian nie odpowiada na akcenty werbla");
         check(fhit * 2 >= int(fills.size()) && qc->uiFills.load() >= 3, "zespół nie reaguje na przejścia na tomach");

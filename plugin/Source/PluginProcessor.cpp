@@ -49,6 +49,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
         l.add(std::make_unique<APC>(P(id::forma), "Forma", fs, 1));
     }
     l.add(std::make_unique<APF>(P(id::reakcja), "Reakcja na bębny", juce::NormalisableRange<float>(0.f, 1.f), 0.7f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
+    l.add(std::make_unique<APB>(P(id::bpmProjektu), juce::String(juce::CharPointer_UTF8("BPM projektu (½ / 1 / 2×)")), true));
+    l.add(std::make_unique<APC>(P(id::tempoTryb), "Tempo", juce::StringArray{juce::String(juce::CharPointer_UTF8("Auto: rozpoznaj ½ / 1 / 2×")), juce::String(juce::CharPointer_UTF8("Normalne ×1")), juce::String(juce::CharPointer_UTF8("Double time ×2")), juce::String(juce::CharPointer_UTF8("Half time ×½"))}, 0));
+    l.add(std::make_unique<APB>(P(id::latencja), juce::String(juce::CharPointer_UTF8("Latencja (RTL)")), true));
+    l.add(std::make_unique<APC>(P(id::interfejs), "Interfejs", juce::StringArray{"TNX (Dante)", "USB WING"}, 0));
     l.add(std::make_unique<APF>(P(id::wirtuozeria), "Wirtuozeria (biegniki, tryle)", juce::NormalisableRange<float>(0.f, 1.f), 0.6f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
     l.add(std::make_unique<APC>(P(id::feel), "Feel", juce::StringArray{juce::String(juce::CharPointer_UTF8("Auto (z bębnów)")), juce::String(juce::CharPointer_UTF8("Swing jazzowy zawsze")), "Straight"}, 1));
     l.add(std::make_unique<APC>(P(id::prowadzi), "Prowadzi", juce::StringArray{juce::String(juce::CharPointer_UTF8("Fortepian (saks milczy)")), "Saksofon", juce::String(juce::CharPointer_UTF8("Saksofon + odpowiedzi fortepianu"))}, 0));
@@ -77,9 +81,10 @@ jazz::BandConfig SekcjaJazzProcessor::buildConfig() const {
     int bt = int(v(id::basTryb)); c.bassMode = bt == 0 ? uint8_t(jazz::BASS_AUTO) : uint8_t(bt == 1 ? jazz::BASS_GROOVE : bt == 2 ? jazz::BASS_TWO_FEEL : bt == 3 ? jazz::BASS_WALKING : jazz::BASS_PEDAL);
     c.comping = v(id::comping) > 0.5f; c.bass = v(id::bas) > 0.5f; c.lead = v(id::saks) > 0.5f; c.answer = v(id::odpowiedzi) > 0.5f; c.guitar = v(id::gitara) > 0.5f;
     c.pianoLeads = v(id::pianistaProwadzi) > 0.5f;
+    c.guitar = false;   // od 0.9 bez gitary
     c.chComp = 1; c.chBass = 2; c.chLead = 3; c.chAnswer = 4;
     {   // kto prowadzi: domyślnie fortepian (prawa ręka, kanał 4) zamiast saksu
-        const int pr = int(v(id::prowadzi));
+        const int pr = 0; (void) v(id::prowadzi);   // od 0.9: zawsze fortepian, bez saksu
         if (pr == 0) { c.leadInst = jazz::I_PIANO; c.chLead = 4; c.answer = false; c.leadDensity = std::min(1.f, c.leadDensity * 1.15f); }
         else if (pr == 1) c.answer = false;
     }
@@ -92,8 +97,40 @@ jazz::BandConfig SekcjaJazzProcessor::buildConfig() const {
     return c;
 }
 
-void SekcjaJazzProcessor::prepareToPlay(double sampleRate, int) {
-    sr = sampleRate; audioDrums.prepare(sampleRate); configDirty = true; progDirty = true; queue.clear(); lastPlannedBar = -1000; lastPpqEnd = -1; wasPlaying = false;
+void SekcjaJazzProcessor::prepareToPlay(double sampleRate, int maxBlock) {
+    sr = sampleRate; blockSize = std::max(16, maxBlock); audioDrums.prepare(sampleRate); configDirty = true; progDirty = true; queue.clear(); lastPlannedBar = -1000; lastPpqEnd = -1; wasPlaying = false;
+}
+
+// RTL wg tabeli Grzegorza (48 kHz): Reported = 2 × bufor + stała (TNX 56, USB 176), + ping 64 próbki
+double SekcjaJazzProcessor::rtlSeconds() const {
+    const bool usb = int(apvts.getRawParameterValue(id::interfejs)->load()) == 1;
+    const double k = sr / 48000.0;
+    const double samples = 2.0 * blockSize + (usb ? 176.0 : 56.0) * k + 64.0 * k + double(getLatencySamples());
+    return samples / sr;
+}
+
+// najlepsze tempo z okresowości stopy/werbla. Z BPM projektu: tylko ½ / 1 / 2 × projekt (±3%), remis -> wolniejsze (half time)
+double SekcjaJazzProcessor::bestTempo(double hostBpm, double centreBpm, int mode, double* multOut) const {
+    const double mults[3] = {0.5, 1.0, 2.0}; double bestC[3] = {0, 0, 0}, bestS[3] = {-1e9, -1e9, -1e9}; int pairs = 0;
+    for (int x = 0; x < nOn; ++x) for (int y = x + 1; y < nOn; ++y) if (onsets[y] - onsets[x] < 3.0) ++pairs;
+    for (int mi = 0; mi < 3; ++mi) {
+        const double m = mults[mi];
+        for (double cand = hostBpm * m * 0.97; cand <= hostBpm * m * 1.03; cand += 0.25) {
+            const double per = 60.0 / cand; double sc = 0;
+            for (int x = 0; x < nOn; ++x) for (int y = x + 1; y < nOn; ++y) { const double ioi = onsets[y] - onsets[x]; if (ioi < 3.0) sc += std::cos(6.283185307 * ioi / per); }
+            sc -= 0.002 * std::abs(cand / m - centreBpm / curMult);
+            if (sc > bestS[mi]) { bestS[mi] = sc; bestC[mi] = cand; }
+        }
+    }
+    // ×2 tylko gdy siatka ósemek projektu jest naprawdę wypełniona; ×½ gdy tłumaczy uderzenia tak samo dobrze jak ×1 (nic na 2 i 4)
+    int pick = 1;
+    if (mode == 2) pick = 2; else if (mode == 3) pick = 0;
+    else if (mode == 0) {
+        if (bestS[2] > bestS[1] + 0.5 * pairs) pick = 2;
+        else if (bestS[0] >= bestS[1] - 0.08 * pairs) pick = 0;
+    }
+    if (multOut) *multOut = mults[pick];
+    return bestC[pick];
 }
 
 bool SekcjaJazzProcessor::validateProgression(const juce::String& s, int* bars) {
@@ -312,12 +349,17 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
             if (hostArmed && hostIdleSec > 4.0 * 60.0 / std::max(30.0, *pos->getBpm())) { hostArmed = false; if (wasPlaying) flush(midi, 0); wasPlaying = false; }
             if (!hostArmed) { uiPlaying = 0; return; }
         }
-        bpm = *pos->getBpm(); ppq0 = *pos->getPpqPosition(); uiPlaying = 1;
+        {   // double / half time na transporcie: zespół liczy w ×2 albo ×½ siatki projektu
+            const int tm = int(apvts.getRawParameterValue(id::tempoTryb)->load());
+            if (tm == 1) curMult = 1.0; else if (tm == 2) curMult = 2.0; else if (tm == 3) curMult = 0.5;
+        }
+        bpm = *pos->getBpm() * curMult; ppq0 = *pos->getPpqPosition() * curMult; uiPlaying = 1;
     } else {
         // ZEGAR NA ŻYWO: start od pierwszego uderzenia (= „raz”), tempo z projektu, potem łapie tempo i fazę bębniarza
         if (!liveRunning) {
             if (nh == 0) { if (wasPlaying) flush(midi, 0); wasPlaying = false; uiPlaying = 0; return; }
-            liveRunning = true; liveBpm = hostBpm; snareEven = 0; snareN = 0; livePpq = -(hits[0].off / sr) * liveBpm / 60.0; lastHitSec = -1; liveSec = 0; nOn = 0; silentSec = 0;
+            { const int tm = int(apvts.getRawParameterValue(id::tempoTryb)->load()); curMult = tm == 2 ? 2.0 : tm == 3 ? 0.5 : 1.0; }
+            liveRunning = true; liveBpm = hostBpm * curMult; snareEven = 0; snareN = 0; livePpq = -(hits[0].off / sr) * liveBpm / 60.0; lastHitSec = -1; liveSec = 0; nOn = 0; silentSec = 0;
             wasPlaying = false;
         }
         bpm = liveBpm; ppq0 = livePpq; uiPlaying = 2;
@@ -337,21 +379,35 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
         const double hp = ppq0 + hits[i].off / sr * bpm / 60.0;
         band.drumNoteOn(hp, hits[i].note, hits[i].vel); uiDrumHits.fetch_add(1);
         if (lastPlannedBar >= int(std::floor(hp / 4.0))) reactToHit(hp, hits[i].note, hits[i].vel);
-        if (!useHost && followTempo) {   // PLL: tempo z odstępów stopa/werbel, faza z trafień w siatkę ósemek
-            const double tSec = liveSec + hits[i].off / sr;
+        {
+            const double tSec = clockSec - n / sr + hits[i].off / sr;
             const bool keyHit = hits[i].note == 35 || hits[i].note == 36 || hits[i].note == 38 || hits[i].note == 40 || hits[i].note == 37;
+            const bool useProj = apvts.getRawParameterValue(id::bpmProjektu)->load() > 0.5f;
+            const int tm = int(apvts.getRawParameterValue(id::tempoTryb)->load());
             if (keyHit && hits[i].vel >= 40) {
                 if (nOn < 12) onsets[nOn++] = tSec; else { for (int k = 1; k < 12; ++k) onsets[k - 1] = onsets[k]; onsets[11] = tSec; }
-                if (nOn >= 4 && (++tempoTick % 2) == 0) {   // okresowość stopy/werbla: najlepszy okres ćwierćnuty w ±30% tempa projektu
-                    double best = liveBpm, bestScore = -1e9;
-                    for (double cand = hostBpm * 0.7; cand <= hostBpm * 1.35; cand += 0.5) {
-                        const double per = 60.0 / cand; double sc = 0;
-                        for (int x = 0; x < nOn; ++x) for (int y = x + 1; y < nOn; ++y) { const double ioi = onsets[y] - onsets[x]; if (ioi < 3.0) sc += std::cos(6.283185307 * ioi / per); }
-                        sc -= 0.002 * std::abs(cand - liveBpm);                       // bezwładność: bez skakania
-                        if (sc > bestScore) { bestScore = sc; best = cand; }
+                if (nOn >= 6 && (++tempoTick % 2) == 0 && (useHost ? (tm == 0 && useProj) : followTempo)) {
+                    double m = curMult, best;
+                    if (useHost || useProj) best = bestTempo(hostBpm, useHost ? hostBpm * curMult : liveBpm, useHost ? 0 : tm, &m);
+                    else {   // swobodnie: ±30% projektu (jak dawniej)
+                        best = liveBpm; double bestScore = -1e9;
+                        for (double cand = hostBpm * 0.7; cand <= hostBpm * 1.35; cand += 0.5) {
+                            const double per = 60.0 / cand; double sc = 0;
+                            for (int x = 0; x < nOn; ++x) for (int y = x + 1; y < nOn; ++y) { const double ioi = onsets[y] - onsets[x]; if (ioi < 3.0) sc += std::cos(6.283185307 * ioi / per); }
+                            sc -= 0.002 * std::abs(cand - liveBpm);
+                            if (sc > bestScore) { bestScore = sc; best = cand; }
+                        }
                     }
-                    liveBpm += 0.35 * (best - liveBpm);
+                    if (m != curMult) {   // zmiana na double / half time: 3 zgodne głosy, potem przeskok
+                        if (m == multCand) ++multVotes; else { multCand = m; multVotes = 1; }
+                        if (multVotes >= 3) { curMult = m; multVotes = 0; if (!useHost) { liveBpm = best; tempoJump = true; } }
+                    } else { multVotes = 0; if (!useHost) liveBpm += 0.35 * (best - liveBpm); }
                 }
+            }
+        }
+        if (!useHost && followTempo) {
+            const bool keyHit = hits[i].note == 35 || hits[i].note == 36 || hits[i].note == 38 || hits[i].note == 40 || hits[i].note == 37;
+            if (keyHit && hits[i].vel >= 40) {
                 const double g = std::round(hp), err = hp - g;                                  // stopa/werbel: błąd fazy względem ćwierćnuty
                 if (std::abs(err) < 0.38) phaseAdj -= (std::abs(err) < 0.15 ? 0.15 : 0.08) * err;
                 if (hits[i].note == 38 || hits[i].note == 40 || hits[i].note == 37) {           // werbel ma być na 2 i 4: pilnuje „raz”
@@ -373,6 +429,8 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     const bool section = apvts.getRawParameterValue(id::zmianaSekcji)->load() > 0.5f;
     const bool sectionEdge = section && !lastSection; lastSection = section;
     const int barNow = int(std::floor(ppq0 / 4.0));
+    const double latSec = apvts.getRawParameterValue(id::latencja)->load() > 0.5f ? rtlSeconds() : 0.0;
+    const double latBeats = latSec * bpm / 60.0; uiLatMs = float(rtlSeconds() * 1000.0); uiMult = float(curMult);
     // bębny przestały grać (≥ 2,5 miary ciszy): następnego taktu nie planujemy, zespół kończy razem z bębnami
     const double idleBeats = (useHost ? (clockMode == 0 ? hostIdleSec : 0.0) : silentSec) * bpm / 60.0;
     while (lastPlannedBar < barNow + 1 && ppq1 >= (lastPlannedBar + 1) * 4.0 - 1.0) {
@@ -384,6 +442,7 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
             auto e = planned.e[i];
             if (e.ppq < dropBefore - 1e-6) continue;   // po starcie w środku taktu nie sypiemy zaległych nut na raz
             if (role > 0) { if (e.ch != role - 1) continue; e.ch = 0; }   // tryb jednego muzyka: tylko jego partia, na kanale 1
+            e.ppq -= latBeats;   // kompensacja RTL: zespół gra wcześniej o tyle, ile dźwięk idzie przez kartę
             queue.add(e);
             const int src = planned.e[i].ch;
             if (e.type == jazz::EV_NOTE && src < 5 && !(e.flags & 16)) uiChannelHits[src].fetch_add(1);
@@ -401,7 +460,7 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     });
     if (!useHost) {
         livePpq = ppq1 + phaseAdj;
-        if (phaseAdj > 0.5) {   // przesunięcie „raz” o ćwierćnutę: zamknij nuty i zaplanuj od nowa, bez wysypu zaległych nut
+        if (phaseAdj > 0.5 || tempoJump) {   tempoJump = false;   // przesunięcie „raz” o ćwierćnutę: zamknij nuty i zaplanuj od nowa, bez wysypu zaległych nut
             flush(midi, n - 1); queue.clear(); lastPlannedBar = int(std::floor(livePpq / 4.0)) - 1; dropBefore = livePpq;
         }
     }

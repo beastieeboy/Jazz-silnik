@@ -52,6 +52,10 @@ namespace id {
     inline constexpr const char* prowadzi = "prowadzi";
     inline constexpr const char* feel = "feel";
     inline constexpr const char* wirtuozeria = "wirtuozeria";
+    inline constexpr const char* bpmProjektu = "bpmProjektu";
+    inline constexpr const char* tempoTryb = "tempoTryb";
+    inline constexpr const char* latencja = "latencja";
+    inline constexpr const char* interfejs = "interfejs";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -105,13 +109,13 @@ public:
     std::atomic<float> uiSwing{0.5f}, uiBpm{0.f};
     std::atomic<int> uiBar{-1}, uiDensity{0}, uiDrumHits{0}, uiPlaying{0}, uiBassPush{0};
     std::atomic<int> uiChannelHits[5]{};
-    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiCues{0}, uiForm{-1}, uiChorus{0}, uiChorusMode{0}, uiStabs{0}, uiFills{0}; std::atomic<char> uiSection{'-'};
+    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<float> uiLatMs{0.f}, uiMult{1.f}; std::atomic<int> uiCues{0}, uiForm{-1}, uiChorus{0}, uiChorusMode{0}, uiStabs{0}, uiFills{0}; std::atomic<char> uiSection{'-'};
     std::atomic<int> uiAudioHits{0}, uiMidiHits{0}, uiLastNote{-1}, uiLastCh{0}, learnedNote{-1};
 
 private:
     void parameterChanged(const juce::String& pid, float) override {
         if (pid != skj::id::zmianaSekcji && pid != skj::id::przepuscBebny && pid != skj::id::wyjscie && pid != skj::id::kanalBebnow
-            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && !juce::String(pid).startsWith("nuta") && pid != skj::id::uczNute && pid != skj::id::czuloscAudio && pid != skj::id::reakcja && pid != skj::id::losowyStart) configDirty.store(true);   // break nie resetuje zespołu
+            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && !juce::String(pid).startsWith("nuta") && pid != skj::id::uczNute && pid != skj::id::czuloscAudio && pid != skj::id::reakcja && pid != skj::id::losowyStart && pid != skj::id::bpmProjektu && pid != skj::id::tempoTryb && pid != skj::id::latencja && pid != skj::id::interfejs) configDirty.store(true);   // break nie resetuje zespołu
     }
     jazz::BandConfig buildConfig() const;
     void flush(juce::MidiBuffer& midi, int offset);
@@ -125,6 +129,9 @@ private:
     int formIdx = 0, lastFormaSel = -1, songCount = 0, chorusMode = 0, lastChorusIdx = -1;
     jazz::EventBuffer<256> cueBuf; void cueSax(double at, float energy, double bpm, bool force = false); double curBpm = 100;
     bool stoppedEarly = false;
+    bool tempoJump = false; int blockSize = 512; double curMult = 1.0; int multVotes = 0; double multCand = 1.0;
+    double rtlSeconds() const;
+    double bestTempo(double hostBpm, double centreBpm, int mode, double* multOut) const;
     bool hostArmed = false; double hostIdleSec = 0;
     bool forceSwap = false; jazz::Rng songRng{12345};
     double lastStabPpq = -1e9, lastBassHitPpq = -1e9, fillBarPpq = -1e9; int tomBar = -1000, tomCount = 0;

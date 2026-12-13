@@ -50,8 +50,8 @@ void SkjLook::drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int,
 }
 
 // ---------------- Edytor ----------------
-static const char* kMembersRaw[5] = {"PIANISTA", "BAS", "SAKSOFON", "FORTEPIAN", "GITARA"};
-static const char* kMemberSubRaw[5] = {"comping · kanał 1", "kanał 2", "kanał 3 · CC11, CC1, bend", "odpowiedzi · kanał 4", "Kontakt Neon · kanał 5"};
+static const char* kMembersRaw[5] = {"PIANISTA (RHODES)", "BAS", "SAKSOFON", "FORTEPIAN", "GITARA"};
+static const char* kMemberSubRaw[5] = {"Rhodes · staccato akordy · kanał 1", "walking · razem ze stopą · kanał 2", "kanał 3", "melodie, biegniki, tryle · kanał 4", "kanał 5"};
 static juce::Colour memberColour(int i) { const juce::Colour c[5] = {T::teal, T::violet, T::amber, T::blue, T::pink}; return c[i]; }
 
 void SekcjaJazzEditor::setupKnob(Knob& k, const char* pid, const juce::String& label, juce::Colour c) {
@@ -136,6 +136,15 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
 
     addCombo(cProwadzi, lProwadzi, id::prowadzi, "PROWADZI", aProwadzi);
     addCombo(cFeel, lFeel, id::feel, "FEEL", aFeel);
+    addCombo(cTempo, lTempo, id::tempoTryb, "TEMPO (double / half time)", aTempo2);
+    addCombo(cIface, lIface, id::interfejs, "INTERFEJS (tabela RTL)", aIface);
+    for (auto* b : {&tBpm, &tLat}) { b->setColour(juce::ToggleButton::tickColourId, T::amber); addAndMakeVisible(*b); }
+    aBpm = std::make_unique<BA>(proc.apvts, id::bpmProjektu, tBpm); aLat = std::make_unique<BA>(proc.apvts, id::latencja, tLat);
+    lLat.setFont(juce::FontOptions(12.f)); lLat.setColour(juce::Label::textColourId, T::text); addAndMakeVisible(lLat);
+    tSaks.setButtonText("Fortepian (melodie)");
+    // od 0.9: bez gitary i saksu (zostają w stanie projektu, ale nie w oknie)
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&tOdp, &tGit, &cRola, &lRola, &cProwadzi, &lProwadzi, &gestGit.s, &gestGit.l, &ksOpen.s, &ksOpen.l, &ksMute.s, &ksMute.l, &ksSlideIn.s, &ksSlideIn.l, &ksDown.s, &ksDown.l, &ksUp.s, &ksUp.l, &gNajnizsza.s, &gNajnizsza.l, &gRejestr.s, &gRejestr.l})
+        c->setVisible(false);
     addCombo(cForma, lForma, id::forma, juce::String(juce::CharPointer_UTF8("FORMA (standardy z Real Booka)")), aForma);
     sReak.setSliderStyle(juce::Slider::LinearHorizontal); sReak.setTextBoxStyle(juce::Slider::TextBoxRight, false, 52, 22);
     sReak.setColour(juce::Slider::trackColourId, T::teal); addAndMakeVisible(sReak); aReak = std::make_unique<SA>(proc.apvts, id::reakcja, sReak); sReak.updateText();
@@ -144,7 +153,7 @@ SekcjaJazzEditor::SekcjaJazzEditor(SekcjaJazzProcessor& p) : AudioProcessorEdito
     tReag.setColour(juce::ToggleButton::tickColourId, T::amber); addAndMakeVisible(tReag); aReag = std::make_unique<BA>(proc.apvts, id::saksReaguje, tReag);
     lStan.setFont(juce::FontOptions(13.f, juce::Font::bold)); lStan.setColour(juce::Label::textColourId, T::amber); addAndMakeVisible(lStan);
 
-    setSize(1480, 740);
+    setSize(1090, 760);
     startTimerHz(30);
 }
 SekcjaJazzEditor::~SekcjaJazzEditor() { setLookAndFeel(nullptr); }
@@ -170,6 +179,9 @@ void SekcjaJazzEditor::timerCallback() {
             if (auto* u = proc.apvts.getParameter(id::uczNute)) u->setValueNotifyingHost(0.f);
         }
     }
+    {   const float m = proc.uiMult.load();
+        lLat.setText(juce::String(juce::CharPointer_UTF8("RTL ")) + juce::String(proc.uiLatMs.load(), 1) + " ms" + (proc.apvts.getRawParameterValue(id::latencja)->load() > 0.5f ? juce::String(juce::CharPointer_UTF8(" · zespół gra o tyle wcześniej")) : juce::String(juce::CharPointer_UTF8(" · wyłączone")))
+                     + juce::String(juce::CharPointer_UTF8("  ·  tempo ")) + (m > 1.5f ? juce::String("double time") : m < 0.75f ? juce::String("half time") : juce::String(juce::CharPointer_UTF8("×1"))), juce::dontSendNotification); }
     {   // stan utworu: forma, chorus, sekcja, kto prowadzi, reakcje
         static const char* modes[] = {"temat", "solo saksu", "chorus fortepianu i gitary", "wymiana"};
         const int f = proc.uiForm.load();
@@ -206,10 +218,10 @@ void SekcjaJazzEditor::paint(juce::Graphics& g) {
         g.setColour(pl ? T::text : T::dim); g.setFont(juce::FontOptions(13.f)); g.drawText(st, r.withTrimmedRight(4), juce::Justification::centredRight);
     }
     // zespół: bębny -> pianista -> reszta
-    panelAt(rBand, juce::String(juce::CharPointer_UTF8("PRZEPŁYW:  BĘBNY  →  PIANISTA  →  BAS · FORTEPIAN (prowadzi) · GITARA · saksofon opcjonalnie")), T::dim);
+    panelAt(rBand, juce::String(juce::CharPointer_UTF8("PRZEPŁYW:  BĘBNY  →  PIANISTA (Rhodes)  →  BAS (stopa)  ·  FORTEPIAN (melodie, czeka na bębny)")), T::dim);
     {
         auto r = rBand.reduced(14, 0).withTrimmedTop(30).withTrimmedBottom(52);
-        int cw = (r.getWidth() - 6 * 10) / 6;
+        int cw = (r.getWidth() - 4 * 10) / 4;
         auto card = [&](juce::Rectangle<int> c, const juce::String& name, const juce::String& sub, juce::Colour col, float gl) {
             g.setColour(T::panel2); g.fillRoundedRectangle(c.toFloat(), 8.f);
             g.setColour(col.withAlpha(0.15f + 0.6f * gl)); g.drawRoundedRectangle(c.toFloat().reduced(0.5f), 8.f, 1.5f + 2.f * gl);
@@ -219,9 +231,9 @@ void SekcjaJazzEditor::paint(juce::Graphics& g) {
         };
         auto c0 = r.removeFromLeft(cw); card(c0, juce::String(juce::CharPointer_UTF8("BĘBNY")), juce::String(juce::CharPointer_UTF8("MIDI lub audio · analiza swingu, gęstości, stopy")), T::dim.brighter(0.4f), drumGlow);
         r.removeFromLeft(10);
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 3; ++i) {
             auto c = r.removeFromLeft(cw); r.removeFromLeft(10);
-            int src = i == 0 ? 0 : (i == 1 ? 1 : (i == 2 ? 2 : (i == 3 ? 3 : 4)));
+            int src = i == 0 ? 0 : (i == 1 ? 1 : 3);
             card(c, juce::String::fromUTF8(kMembersRaw[src]), juce::String::fromUTF8(kMemberSubRaw[src]), memberColour(src), glow[src]);
         }
         g.setColour(T::teal.withAlpha(0.5f)); g.drawArrow(juce::Line<float>(float(c0.getRight() + 1), float(c0.getCentreY()), float(c0.getRight() + 9), float(c0.getCentreY())), 1.5f, 6.f, 6.f);
@@ -229,8 +241,7 @@ void SekcjaJazzEditor::paint(juce::Graphics& g) {
     panelAt(rProg, juce::String(juce::CharPointer_UTF8("HARMONIA I FORMA  ·  '|' dzieli takty, dwa akordy w takcie = po pół  ·  pętla")), T::amber);
     panelAt(rKnobs, juce::String(juce::CharPointer_UTF8("ZESPÓŁ")), T::teal);
     panelAt(rSetup, juce::String(juce::CharPointer_UTF8("BĘBNY: ZEGAR, WEJŚCIE, MAPA MIDI")), T::amber);
-    panelAt(rKontakt, juce::String(juce::CharPointer_UTF8("GITARA Z KONTAKTA  ·  SESSION GUITARIST ELECTRIC NEON (MELODY)")), T::pink);
-    {
+    if (false) {
         auto r = rKontakt.reduced(14, 0); r = r.withTop(r.getBottom() - 46);
         g.setColour(T::dim); g.setFont(juce::FontOptions(11.f));
         g.drawFittedText(juce::String(juce::CharPointer_UTF8("Nuty melodii zawsze ≥ 48: klawisze 40–43 (E1–G1) włączają patterny. Nakładka + cichsza nuta = hammer-on, więc zwykłe nuty się nie nakładają. "
@@ -245,13 +256,12 @@ void SekcjaJazzEditor::resized() {
     rBand = r.removeFromTop(150); r.removeFromTop(10);
     {   // przełączniki członków pod kartami
         auto t = rBand.reduced(14, 0); t = t.withTop(t.getBottom() - 44).withHeight(30);
-        int cw = (t.getWidth() - 6 * 10) / 6; t.removeFromLeft(cw + 10);
-        juce::ToggleButton* tg[] = {&tComp, &tBas, &tSaks, &tOdp, &tGit};
+        int cw = (t.getWidth() - 4 * 10) / 4; t.removeFromLeft(cw + 10);
+        juce::ToggleButton* tg[] = {&tComp, &tBas, &tSaks};
         for (auto* b : tg) { b->setBounds(t.removeFromLeft(cw)); t.removeFromLeft(10); }
     }
     auto colA = r.removeFromLeft(580); r.removeFromLeft(10);
-    rSetup = r.removeFromLeft(470); r.removeFromLeft(10);
-    rKontakt = r;
+    rSetup = r; rKontakt = {};
     rProg = colA.removeFromTop(214); colA.removeFromTop(10); rKnobs = colA;
     {
         auto p = rProg.reduced(14, 0).withTrimmedTop(26).withTrimmedBottom(8);
@@ -270,22 +280,29 @@ void SekcjaJazzEditor::resized() {
     }
     {
         auto k = rKnobs.reduced(12, 0).withTrimmedTop(26).withTrimmedBottom(8);
-        auto row = k.removeFromTop(104); int kw = row.getWidth() / 6;
-        Knob* ks[] = {&wariacja, &ozdobniki, &gestSaks, &wirt, &gestGit, &miejsce};
+        auto row = k.removeFromTop(104); int kw = row.getWidth() / 5;
+        Knob* ks[] = {&wariacja, &ozdobniki, &gestSaks, &wirt, &miejsce};
         for (auto* kn : ks) { auto c = row.removeFromLeft(kw); kn->l.setBounds(c.removeFromTop(16)); kn->s.setBounds(c); }
         k.removeFromTop(6);
         auto r2 = k.removeFromTop(44); int w4 = (r2.getWidth() - 24) / 4;
-        auto c0 = r2.removeFromLeft(w4); lProwadzi.setBounds(c0.removeFromTop(16)); cProwadzi.setBounds(c0.removeFromTop(26)); r2.removeFromLeft(8);
+        auto c0 = r2.removeFromLeft(w4 * 2); lFeel.setBounds(c0.removeFromTop(16)); cFeel.setBounds(c0.removeFromTop(26)); r2.removeFromLeft(8);
         auto c1 = r2.removeFromLeft(w4); lBas.setBounds(c1.removeFromTop(16)); cBas.setBounds(c1.removeFromTop(26)); r2.removeFromLeft(8);
-        auto c2 = r2.removeFromLeft(w4); lRola.setBounds(c2.removeFromTop(16)); cRola.setBounds(c2.removeFromTop(26)); r2.removeFromLeft(8);
         bSection.setBounds(r2.withTrimmedTop(16).withHeight(26));
         k.removeFromTop(8);
         auto r3 = k.removeFromTop(28); tProw.setBounds(r3.removeFromLeft(r3.getWidth() / 2 - 4)); r3.removeFromLeft(8); tPass.setBounds(r3);
-        k.removeFromTop(8);
-        auto r6 = k.removeFromTop(44); auto fz = r6.removeFromLeft(r6.getWidth() / 2 - 4); lFeel.setBounds(fz.removeFromTop(16)); cFeel.setBounds(fz.removeFromTop(26));
     }
     {
         auto k = rSetup.reduced(12, 0).withTrimmedTop(26).withTrimmedBottom(8);
+        {   // tempo i latencja
+            auto t1 = k.removeFromTop(44); const int hw = (t1.getWidth() - 8) / 2;
+            tBpm.setBounds(t1.removeFromLeft(hw).withTrimmedTop(16).withHeight(26)); t1.removeFromLeft(8);
+            lTempo.setBounds(t1.removeFromTop(16)); cTempo.setBounds(t1.removeFromTop(26));
+            k.removeFromTop(4);
+            auto t2 = k.removeFromTop(44);
+            tLat.setBounds(t2.removeFromLeft(hw).withTrimmedTop(16).withHeight(26)); t2.removeFromLeft(8);
+            lIface.setBounds(t2.removeFromTop(16)); cIface.setBounds(t2.removeFromTop(26));
+            lLat.setBounds(k.removeFromTop(20)); k.removeFromTop(6);
+        }
         auto r4 = k.removeFromTop(44); int w3 = (r4.getWidth() - 16) / 3;
         auto d1 = r4.removeFromLeft(w3); lZegar.setBounds(d1.removeFromTop(16)); cZegar.setBounds(d1.removeFromTop(26)); r4.removeFromLeft(8);
         auto d2 = r4.removeFromLeft(w3); lWyjscie.setBounds(d2.removeFromTop(16)); cWyjscie.setBounds(d2.removeFromTop(26)); r4.removeFromLeft(8);

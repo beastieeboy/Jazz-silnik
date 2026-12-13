@@ -42,6 +42,8 @@ private:
     juce::TextButton bSection{"BREAK / ZMIANA SEKCJI"}, bApply{"Zastosuj"};
     juce::ComboBox cBas, cRola, cPreset, cZegar, cWyjscie, cKanal, cZrodlo; juce::Slider sCzul; juce::Label lZrodlo, lCzul, lWejscie; std::unique_ptr<SA> aCzul;
     juce::TextEditor progEdit;
+    juce::ToggleButton tBpm{juce::String(juce::CharPointer_UTF8("BPM projektu"))}, tLat{juce::String(juce::CharPointer_UTF8("Latencja (RTL)"))};
+    juce::ComboBox cTempo, cIface; juce::Label lTempo, lIface, lLat; std::unique_ptr<BA> aBpm, aLat; std::unique_ptr<CA> aTempo2, aIface;
     juce::ComboBox cFeel; juce::Label lFeel; std::unique_ptr<CA> aFeel;
     juce::ComboBox cProwadzi; juce::Label lProwadzi; std::unique_ptr<CA> aProwadzi;
     juce::ComboBox cForma; juce::Label lForma, lReak, lStan; juce::Slider sReak; juce::ToggleButton tReag{juce::String(juce::CharPointer_UTF8("Zagrywki, czeka na bębny"))}; std::unique_ptr<BA> aReag;
