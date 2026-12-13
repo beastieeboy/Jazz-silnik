@@ -1,0 +1,22 @@
+{
+  "_opis": "Komórki compingu na takt 4/4: [start, długość] w miarach (ćwierćnutach). anticipate = ostatnie wejście to antycypacja następnego akordu (trwa przez kreskę taktową). Sprawdzone jako 'jazz, nie reggae' w utworach nr 7 i 8.",
+  "rzadko": [
+    {"hits": [[0,4]]},
+    {"hits": [[0,3]]},
+    {"hits": [[0,1.5],[2.5,1.5]]},
+    {"hits": [[0,2],[2,2]]}
+  ],
+  "srednio": [
+    {"hits": [[0,1.5],[2,2]]},
+    {"hits": [[0,0.75],[1.5,2.5]]},
+    {"hits": [[0,3],[3.5,0.5]], "anticipate": true},
+    {"hits": [[0,2],[3,1]]}
+  ],
+  "gesto": [
+    {"hits": [[0,0.75],[1.5,1],[3,1]]},
+    {"hits": [[0,1.5],[1.5,1],[3,1]]},
+    {"hits": [[0,0.75],[1.5,2.5]]},
+    {"hits": [[0,2],[2.5,1.5]]}
+  ],
+  "velocity": {"rzadko": 58, "srednio": 62, "gesto": 66, "jitter": 10, "melodia_gra": -6}
+}

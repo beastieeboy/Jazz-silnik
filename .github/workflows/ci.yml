@@ -1,0 +1,20 @@
+name: testy
+on: [push, pull_request]
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tables.h aktualny z data/*.json
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 tools/gen_tables.py && git diff --exit-code include/jazz/Tables.h
+      - name: Build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release
+      - name: Testy reguł jazzu
+        run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with: { name: demo-midi, path: build/*.mid }

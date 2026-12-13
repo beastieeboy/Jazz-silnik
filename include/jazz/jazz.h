@@ -1,0 +1,10 @@
+#pragma once
+#include "Tables.h"
+#include "Core.h"
+#include "DrumAnalyzer.h"
+#include "Humanize.h"
+#include "Comping.h"
+#include "Bass.h"
+#include "Melody.h"
+#include "Band.h"
+#include "RealTime.h"

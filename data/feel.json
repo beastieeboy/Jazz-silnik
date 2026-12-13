@@ -1,0 +1,11 @@
+{
+  "_opis": "Feel i humanizacja per instrument (ms względem perkusji), zakresy MIDI i velocity. Źródło: skill §6, §7, §9.",
+  "instruments": {
+    "bas":     {"offset_ms": -3, "sigma_ms": 4, "max_ms": 12, "range": [28,55], "vel": [60,90]},
+    "rhodes":  {"offset_ms": 10, "sigma_ms": 5, "max_ms": 15, "range": [48,67], "vel": [48,76], "roll_ms": [0,5]},
+    "piano":   {"offset_ms": 8,  "sigma_ms": 5, "max_ms": 15, "range": [48,84], "vel": [48,80], "roll_ms": [2,15]},
+    "sax":     {"offset_ms": 18, "sigma_ms": 6, "max_ms": 15, "range": [55,76], "vel": [55,90]}
+  },
+  "ghost_vel": [30,45],
+  "swing": {"straight": 0.5, "swing_min": 0.58, "swing_max": 0.70, "fast_bpm": 200, "fast_ratio": 0.58}
+}
