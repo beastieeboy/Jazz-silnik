@@ -36,8 +36,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout skj::createLayout() {
     l.add(std::make_unique<APC>(P(id::wyjscie), juce::String(juce::CharPointer_UTF8("Wyjście")), juce::StringArray{juce::String(juce::CharPointer_UTF8("Cały zespół (kanały 1–5)")), "Tylko pianista (kanał 1)", "Tylko bas (kanał 1)", "Tylko saks (kanał 1)", "Tylko fortepian odp. (kanał 1)", "Tylko gitara (kanał 1)"}, 0));
     l.add(std::make_unique<APC>(P(id::zrodloBebnow), juce::String(juce::CharPointer_UTF8("Źródło bębnów")), juce::StringArray{"Auto (MIDI, a bez MIDI audio)", "Tylko MIDI", juce::String(juce::CharPointer_UTF8("Tylko audio (wejście ścieżki)"))}, 0));
     l.add(std::make_unique<APF>(P(id::czuloscAudio), juce::String(juce::CharPointer_UTF8("Czułość audio")), juce::NormalisableRange<float>(0.f, 1.f), 0.5f, juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(juce::roundToInt(v * 100)) + " %"; })));
-    l.add(std::make_unique<API>(P(id::nutaStopy), juce::String(juce::CharPointer_UTF8("Nuta stopy (MIDI)")), 0, 127, 36));
-    l.add(std::make_unique<API>(P(id::nutaWerbla), juce::String(juce::CharPointer_UTF8("Nuta werbla (MIDI)")), 0, 127, 38));
+    auto nuta = [&](const char* pid, const char* name, int def) { l.add(std::make_unique<API>(P(pid), juce::String(juce::CharPointer_UTF8(name)), 0, 127, def)); };
+    nuta(id::nutaStopy, "Mapa: stopa", 36); nuta(id::nutaWerbla, "Mapa: werbel", 38); nuta(id::nutaCross, "Mapa: cross-stick", 37);
+    nuta(id::nutaHihat, "Mapa: hi-hat", 42); nuta(id::nutaHihatOtw, "Mapa: hi-hat otwarty", 46); nuta(id::nutaRide, "Mapa: ride", 51);
+    nuta(id::nutaTom1, "Mapa: tom 1", 48); nuta(id::nutaTom2, "Mapa: tom 2 (floor)", 45);
+    l.add(std::make_unique<APC>(P(id::uczNute), juce::String(juce::CharPointer_UTF8("Ucz nutę")), juce::StringArray{juce::String(juce::CharPointer_UTF8("wyłączone")), "stopa", "werbel", "cross-stick", "hi-hat", "hi-hat otwarty", "ride", "tom 1", "tom 2"}, 0));
     l.add(std::make_unique<APC>(P(id::kanalBebnow), juce::String(juce::CharPointer_UTF8("Kanał bębnów")), juce::StringArray{"Wszystkie", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"}, 0));
     l.add(std::make_unique<APB>(P(id::przepuscBebny), juce::String(juce::CharPointer_UTF8("Przepuść bębny dalej")), false));
     return l;
@@ -115,7 +118,11 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     }
 
     juce::MidiBuffer drumsIn; drumsIn.swapWith(midi);
-    const int kickNote = int(apvts.getRawParameterValue(id::nutaStopy)->load()), snareNote = int(apvts.getRawParameterValue(id::nutaWerbla)->load());
+    // mapa bębnów MIDI -> GM (kolejność = priorytet przy powtórzeniach)
+    const char* mapIds[] = {id::nutaStopy, id::nutaWerbla, id::nutaCross, id::nutaHihat, id::nutaHihatOtw, id::nutaRide, id::nutaTom1, id::nutaTom2};
+    static constexpr int mapGM[] = {36, 38, 37, 42, 46, 51, 48, 45};
+    int mapIn[8]; for (int i = 0; i < 8; ++i) mapIn[i] = int(apvts.getRawParameterValue(mapIds[i])->load());
+    const int learning = int(apvts.getRawParameterValue(id::uczNute)->load());   // 0 = wył., 1..8 = który element mapy
     const bool passDrums = apvts.getRawParameterValue(id::przepuscBebny)->load() > 0.5f;
     if (passDrums) for (const auto m : drumsIn) midi.addEvent(m.getMessage(), m.samplePosition);
     const int drumCh = int(apvts.getRawParameterValue(id::kanalBebnow)->load());          // 0 = wszystkie
@@ -135,7 +142,10 @@ void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
         if (msg.isNoteOn() && (drumCh == 0 || msg.getChannel() == drumCh) && nh < 256) {
             int note = msg.getNoteNumber();
             uiLastNote = note; uiLastCh = msg.getChannel();
-            if (note == kickNote) note = 36; else if (note == snareNote) note = 38;     // własna mapa (np. Trigger 2) -> GM
+            if (learning > 0) learnedNote = note;                                          // edytor wpisze ją w mapę
+            bool mapped = false;
+            for (int k = 0; k < 8; ++k) if (note == mapIn[k]) { note = mapGM[k]; mapped = true; break; }   // własna mapa (np. Trigger 2) -> GM
+            if (!mapped && (note < 35 || note > 59)) continue;                            // nuta spoza mapy i spoza GM: pomijamy
             hits[nh++] = {m.samplePosition, note, msg.getVelocity()};
         }
     }

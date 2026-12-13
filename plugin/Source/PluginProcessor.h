@@ -36,6 +36,13 @@ namespace id {
     inline constexpr const char* zrodloBebnow = "zrodloBebnow";
     inline constexpr const char* nutaStopy = "nutaStopy";
     inline constexpr const char* nutaWerbla = "nutaWerbla";
+    inline constexpr const char* nutaCross = "nutaCross";
+    inline constexpr const char* nutaHihat = "nutaHihat";
+    inline constexpr const char* nutaHihatOtw = "nutaHihatOtw";
+    inline constexpr const char* nutaRide = "nutaRide";
+    inline constexpr const char* nutaTom1 = "nutaTom1";
+    inline constexpr const char* nutaTom2 = "nutaTom2";
+    inline constexpr const char* uczNute = "uczNute";
     inline constexpr const char* czuloscAudio = "czuloscAudio";
 }
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -90,12 +97,12 @@ public:
     std::atomic<float> uiSwing{0.5f}, uiBpm{0.f};
     std::atomic<int> uiBar{-1}, uiDensity{0}, uiDrumHits{0}, uiPlaying{0}, uiBassPush{0};
     std::atomic<int> uiChannelHits[5]{};
-    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiAudioHits{0}, uiMidiHits{0}, uiLastNote{-1}, uiLastCh{0};
+    std::atomic<float> uiSnareOnBackbeat{1.f}; std::atomic<int> uiShifts{0}; std::atomic<int> uiAudioHits{0}, uiMidiHits{0}, uiLastNote{-1}, uiLastCh{0}, learnedNote{-1};
 
 private:
     void parameterChanged(const juce::String& pid, float) override {
         if (pid != skj::id::zmianaSekcji && pid != skj::id::przepuscBebny && pid != skj::id::wyjscie && pid != skj::id::kanalBebnow
-            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && pid != skj::id::nutaStopy && pid != skj::id::nutaWerbla && pid != skj::id::czuloscAudio) configDirty.store(true);   // break nie resetuje zespołu
+            && pid != skj::id::zegar && pid != skj::id::tempoZBebnow && pid != skj::id::zrodloBebnow && !juce::String(pid).startsWith("nuta") && pid != skj::id::uczNute && pid != skj::id::czuloscAudio) configDirty.store(true);   // break nie resetuje zespołu
     }
     jazz::BandConfig buildConfig() const;
     void flush(juce::MidiBuffer& midi, int offset);
