@@ -245,6 +245,19 @@ int main(int argc, char** argv) {
             check(lead2 > 20, "po temacie fortepian milczy");
             tf.deleteFile();
         }
+        // SZABLON: pusty ślad melodii -> czytelny komunikat; melodia na kanale 16 bez innych nut -> też wczytana
+        {
+            juce::MidiFile mf2; mf2.setTicksPerQuarterNote(480);
+            juce::MidiMessageSequence t1; t1.addEvent(juce::MidiMessage::textMetaEvent(3, "Track 1"), 0); mf2.addTrack(t1);
+            juce::MidiMessageSequence t2; for (int i = 0; i < 8; ++i) { t2.addEvent(juce::MidiMessage::noteOn(16, 60 + i, juce::uint8(60)), i * 480); t2.addEvent(juce::MidiMessage::noteOff(16, 60 + i), i * 480 + 400); } t2.updateMatchedPairs(); mf2.addTrack(t2);
+            auto f2 = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("SKJ_szablon.mid"); f2.deleteFile(); { juce::FileOutputStream os(f2); mf2.writeTo(os); }
+            SekcjaJazzProcessor qs; juce::String e2; qs.theme.load(f2, e2);
+            std::printf("  szablon: %s\n", e2.isEmpty() ? "wczytany (kanał 16 jako ostateczność)" : e2.toRawUTF8());
+            check(e2.isEmpty() && qs.theme.get().count == 8, "plik z nutami tylko na kanale 16 nie wczytany");
+            f2.deleteFile();
+            auto tplF = juce::File("/Users/grzegorzstec/Desktop/SPLICE AI/jazz/Szablon tematu - Fly Me to the Moon (akordy, 32 takty).mid");
+            if (tplF.existsAsFile()) { SekcjaJazzProcessor qq; juce::String e3; qq.theme.load(tplF, e3); std::printf("  pusty szablon Fly Me: %s\n", e3.toRawUTF8()); check(e3.contains("pusty"), "pusty szablon wczytany jako temat"); }
+        }
         // KODA: bębny kończą w środku frazy tematu -> fortepian dogrywa frazę sam, reszta milknie
         {
             std::unique_ptr<SekcjaJazzProcessor> qk; FakeHead hk; mk(qk, hk);

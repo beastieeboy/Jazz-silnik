@@ -24,20 +24,36 @@ public:
     juce::String load(const juce::File& f, juce::String& err) {
         juce::FileInputStream in(f);
         juce::MidiFile mf;
-        if (!in.openedOk() || !mf.readFrom(in)) { err = "nie da się odczytać pliku MIDI"; return {}; }
+        if (!in.openedOk() || !mf.readFrom(in)) { err = juce::String(juce::CharPointer_UTF8("nie da się odczytać pliku MIDI")); return {}; }
         const int tpq = mf.getTimeFormat();
-        if (tpq <= 0) { err = "plik MIDI z czasem SMPTE: zapisz go w taktach (PPQ)"; return {}; }
-        // ślad z melodią: najwięcej nut, przy remisie wyższy średnio
-        int best = -1; double bestScore = -1;
-        for (int ti = 0; ti < mf.getNumTracks(); ++ti) {
-            const auto* tr = mf.getTrack(ti); int cnt = 0; double sum = 0;
-            for (const auto* ev : *tr) if (ev->message.isNoteOn() && ev->message.getChannel() != 10 && ev->message.getChannel() != 16) { ++cnt; sum += ev->message.getNoteNumber(); }
-            if (cnt < 4) continue;
-            const double sc = cnt + 0.5 * (sum / cnt);
-            if (sc > bestScore) { bestScore = sc; best = ti; }
+        if (tpq <= 0) { err = juce::String(juce::CharPointer_UTF8("plik MIDI z czasem SMPTE: zapisz go w taktach (PPQ)")); return {}; }
+        // melodia: para (ślad, kanał) z największą liczbą nut, wyżej punktowana nazwa „melod/lead/temat/head”;
+        // kanał 10 (perkusja) nigdy, kanał 16 (podpowiedź akordów z szablonu) tylko gdy nie ma nic innego
+        int best = -1, bestCh = 0; double bestScore = -1; bool templateEmpty = false; juce::String found;
+        for (int pass = 0; pass < 2 && best < 0 && !(pass == 1 && templateEmpty); ++pass)
+            for (int ti = 0; ti < mf.getNumTracks(); ++ti) {
+                const auto* tr = mf.getTrack(ti); int cnt[17] = {0}; double sum[17] = {0}; juce::String nm;
+                for (const auto* ev : *tr) {
+                    if (ev->message.isTrackNameEvent()) nm = ev->message.getTextFromTextMetaEvent();
+                    if (ev->message.isNoteOn()) { const int c = ev->message.getChannel(); ++cnt[c]; sum[c] += ev->message.getNoteNumber(); }
+                }
+                const bool named = nm.containsIgnoreCase("melod") || nm.containsIgnoreCase("lead") || nm.containsIgnoreCase("temat") || nm.containsIgnoreCase("head");
+                if (pass == 0) { int tot = 0; for (int c = 1; c <= 16; ++c) tot += cnt[c]; if (named && tot == 0) templateEmpty = true;
+                                 for (int c = 1; c <= 16; ++c) if (cnt[c]) found << (found.isEmpty() ? "" : ", ") << juce::String(cnt[c]) << juce::String(juce::CharPointer_UTF8(" nut na kan. ")) << c; }
+                for (int c = 1; c <= 16; ++c) {
+                    if (cnt[c] < 4 || c == 10 || (c == 16 && pass == 0)) continue;
+                    const double sc = cnt[c] + 0.5 * (sum[c] / cnt[c]) + (named ? 1000 : 0);
+                    if (sc > bestScore) { bestScore = sc; best = ti; bestCh = c; }
+                }
+            }
+        if (best < 0) {
+            err = templateEmpty ? juce::String(juce::CharPointer_UTF8("ślad MELODIA w szablonie jest pusty: wgraj na niego melodię i wyeksportuj MIDI"))
+                                : juce::String(juce::CharPointer_UTF8("brak melodii (min. 4 nuty poza kanałem 10); w pliku: ")) + (found.isEmpty() ? juce::String(juce::CharPointer_UTF8("żadnych nut")) : found);
+            return {};
         }
-        if (best < 0) { err = "w pliku nie ma śladu z melodią (min. 4 nuty, nie kanał 10)"; return {}; }
-        juce::MidiMessageSequence seq(*mf.getTrack(best)); seq.updateMatchedPairs();
+        juce::MidiMessageSequence seq;
+        for (const auto* ev : *mf.getTrack(best)) if (!ev->message.isNoteOnOrOff() || ev->message.getChannel() == bestCh) seq.addEvent(ev->message);
+        seq.updateMatchedPairs();
         ThemeData& d = slot_[1 - active_.load()];
         d.count = 0;
         // jednogłosowo: przy kilku nutach naraz zostaje najwyższa (melodia z góry)
@@ -51,7 +67,7 @@ public:
             if (d.count > 0 && std::abs(d.n[d.count - 1].t - t) < 0.03f) { if (p > d.n[d.count - 1].p) { d.n[d.count - 1].p = int8_t(p); d.n[d.count - 1].len = len; } continue; }
             d.n[d.count++] = {t, len, int8_t(p), uint8_t(std::clamp<int>(ev->message.getVelocity(), 40, 120))};
         }
-        if (d.count < 4) { err = "za mało nut w melodii"; return {}; }
+        if (d.count < 4) { err = juce::String(juce::CharPointer_UTF8("za mało nut w melodii")); return {}; }
         // przycięcie zachodzących nut (legato bez nakładania)
         for (int i = 0; i + 1 < d.count; ++i) d.n[i].len = std::min(d.n[i].len, std::max(0.06f, d.n[i + 1].t - d.n[i].t - 0.02f));
         // temat zaczyna się od taktu z pierwszą nutą (puste takty na początku pliku są pomijane, przedtakt zostaje przed „raz”)

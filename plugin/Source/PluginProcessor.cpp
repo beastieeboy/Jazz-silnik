@@ -432,7 +432,7 @@ void SekcjaJazzProcessor::reactToHit(double hp, int note, int vel) {
 
 void SekcjaJazzProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals nd;
-    const int n = audio.getNumSamples();
+    const int n = audio.getNumSamples(); uiLatMs = float(rtlSeconds() * 1000.0);   // RTL widoczny też bez grania
     // bębny z audio (wejście ścieżki) -> uderzenia; potem wyjście audio wyciszone (wtyczka gra tylko MIDI)
     skj::AudioDrums::Hit aHits[64]; int naHits = 0;
     {
