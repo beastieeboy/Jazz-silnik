@@ -34,7 +34,7 @@ inline bool isReggae(const float* onsets, int n, bool prevLastOffbeat = false) {
     return false;
 }
 
-struct CompingConfig { Instrument inst = I_RHODES; int channel = 1; float variety = 1.0f; };
+struct CompingConfig { Instrument inst = I_RHODES; int channel = 1; float variety = 1.0f; bool staccato = false; };
 
 class Comper {
 public:
@@ -47,6 +47,8 @@ public:
         double bar0 = bar * 4.0; anticAt_ = -1;
         if (layOut) { tied_ = false; prevOff_ = false; return; }
         // 1. wybór komórki z odrzuceniem „reggae”
+        if (cfg_.staccato && dens == Rzadko && rng_.chance(0.6f)) dens = Srednio;   // staccato: więcej krótkich uderzeń
+        if (cfg_.staccato && dens == Srednio && rng_.chance(0.35f)) dens = Gesto;
         const Cell* cells = kCells[dens]; int nc = kNumCells[dens];
         if (melodyActive && dens > Rzadko && rng_.chance(0.5f)) { cells = kCells[dens - 1]; nc = kNumCells[dens - 1]; }
         if (melodyActive && dens == Rzadko && !tied_ && rng_.chance(0.2f)) { prevOff_ = false; return; } // takt pauzy: comping oddycha
@@ -69,7 +71,10 @@ public:
             const Chord& ch = isAntic ? next.a : chordAt(cur, hits[i].start);
             int ab = 0; Voicing v = chooseVoicing(ch, hasPrev_ ? &prev_ : nullptr, 48, 60, 67, forceSwap_ ? 1 - lastAB_ : -1, &ab);
             forceSwap_ = false; lastAB_ = ab; prev_ = v; hasPrev_ = true;
+            int extra = -1;   // staccato: czasem napięcie na górze (9/13/#11 z tabeli), żeby akord był „pokręcony”
+            if (cfg_.staccato && def(ch).nTensions > 0 && rng_.chance(0.5f)) { int t = def(ch).tensions[rng_.range(0, def(ch).nTensions - 1)]; extra = ch.root + t; while (extra <= v.top()) extra += 12; if (extra > 74) extra = -1; }
             double len = hits[i].len; if (isAntic) len += 1.0 + rng_.uni();          // antycypacja trzyma przez kreskę
+            if (cfg_.staccato) len = isAntic ? 0.35 + 0.25 * rng_.uni() : (i == accentIdx && rng_.chance(0.3f) ? std::min(len, 1.0) : 0.16 + 0.14 * rng_.uni());   // krótko, czasem jeden dłuższy akcent
             // akord nie przechodzi przez zmianę harmonii w połowie taktu
             if (!isAntic && cur.split && hits[i].start < 2.0f && hits[i].start + len > 2.0) len = 2.0 - hits[i].start;
             double t = applySwing(hits[i].start, r8, r16);
@@ -81,6 +86,7 @@ public:
                 double st = bar0 + t + msToBeats(ms + roll, bpm);
                 out.note(st, std::max(0.1, len * 0.96 - msToBeats(roll, bpm)), v.n[k], hum_.clampVel(vel - (k == 0 ? 2 : 0) + (k == v.count - 1 ? 2 : 0)), cfg_.channel, cfg_.inst, isAntic ? 4 : 0);
             }
+            if (extra >= 0) out.note(bar0 + t + msToBeats(ms, bpm), std::max(0.1, len * 0.96), extra, hum_.clampVel(vel - 4), cfg_.channel, cfg_.inst, isAntic ? 4 : 0);
             lastOnset_[i] = hits[i].start;
         }
         tied_ = antic; if (antic && nh) anticAt_ = hits[nh - 1].start;

@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
         check(fhit * 2 >= int(fills.size()) && qc->uiFills.load() >= 3, "zespół nie reaguje na przejścia na tomach");
         int saxAfter = 0; for (long t : fills) { for (auto& e : ec) if (e.key / 128 == 4 && e.t >= t - long(0.03 * sr) && e.t - t < long(0.4 * sr)) { ++saxAfter; break; } }
         std::printf("  fortepian (prowadzi) na zawołanie bębnów: %d razy, wszedł zaraz po przejściu %d/%zu\n", qc->uiCues.load(), saxAfter, fills.size());
-        check(qc->uiCues.load() >= 3, "saks nie odpowiada bębnom");
+        check(qc->uiCues.load() + saxAfter >= 4, "prowadzący nie odpowiada bębnom");
     }
     // stan: progresja przeżywa zapis
     proc.setProgressionText("Dm9 | G13sus"); juce::MemoryBlock mb; proc.getStateInformation(mb);

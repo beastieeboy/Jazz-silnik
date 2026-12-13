@@ -18,7 +18,8 @@ struct BandConfig {
     uint8_t bassMode = BASS_AUTO;                               // albo BassMode
     float ornaments = 1.0f, leadDensity = 0.45f;
     bool leadReactive = true;
-    uint8_t feel = 1;                                           // 0 auto (z bębnów), 1 zawsze swing jazzowy, 2 straight                                   // saks: krótkie zagrywki, czeka na bębny
+    uint8_t feel = 1;
+    bool compStaccato = true;                                   // Rhodes: krótkie, gęstsze, „pokręcone” akordy                                           // 0 auto (z bębnów), 1 zawsze swing jazzowy, 2 straight                                   // saks: krótkie zagrywki, czeka na bębny
     uint32_t seed = 1;                                          // „Wariacja”
     bool pianoLeads = true;                                     // pianista = centrum: antycypacje -> bas, dziury -> gitara
     GuitarConfig gtr;                                           // kanał gitary w gtr.channel (0-based, domyślnie 5. kanał)
@@ -31,7 +32,7 @@ public:
 
     void init(const BandConfig& c) {
         cfg_ = c; drums.reset();
-        comp_.init(CompingConfig{c.compInst, c.chComp - 1, 1.0f}, c.seed);
+        { CompingConfig cc{c.compInst, c.chComp - 1, 1.0f}; cc.staccato = c.compStaccato; comp_.init(cc, c.seed); }
         bass_.init(c.chBass - 1, c.seed);
         MelodyConfig lm; lm.inst = c.leadInst; lm.channel = c.chLead - 1; lm.ornaments = c.ornaments; lm.density = c.leadDensity; lm.role = ROLE_LEAD; lm.reactive = c.leadReactive;
         lm.saxExpression = c.leadInst == I_SAX; lm.velTrim = c.leadInst == I_SAX ? -6 : 0;
@@ -100,6 +101,7 @@ public:
             if (cfg_.bassMode != BASS_AUTO) m = BassMode(cfg_.bassMode);
             else if (silent) m = BASS_PEDAL;
             else if (quiet) m = BASS_TWO_FEEL;
+            else if (swing && cfg_.feel == 1) m = BASS_WALKING;                       // swing jazzowy: zawsze walking
             else if (ride || swing) m = dens == Rzadko ? BASS_TWO_FEEL : BASS_WALKING;
             else m = BASS_GROOVE;
             bass_.planBar(bar, bpm, cur, nxt, m, dyn, drums.kickMask(bar - 1), sectionChange, r8, r16, out, push);
